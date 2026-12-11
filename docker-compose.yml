@@ -1,0 +1,61 @@
+# Self-hosting JobCarder on one Linux server. See docs/SELF-HOSTING.md.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jobcarder
+      POSTGRES_USER: jobcarder
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobcarder"]
+      interval: 10s
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://jobcarder:${DB_PASSWORD}@db:5432/jobcarder
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - files:/data
+
+  # HTTPS with automatic Let's Encrypt certificates for your domain.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+  # Nightly database dump + photo/signature files, kept for BACKUP_KEEP_DAYS days.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGHOST: db
+      PGUSER: jobcarder
+      PGPASSWORD: ${DB_PASSWORD}
+      PGDATABASE: jobcarder
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ./docker/backup.sh:/backup.sh:ro
+      - files:/data:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    entrypoint: ["bash", "/backup.sh"]
+
+volumes:
+  db:
+  files:
+  caddy:

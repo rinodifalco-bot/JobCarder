@@ -1,3 +1,48 @@
 # JobCarder
 
-Job cards, dispatch and reliable two-way sync for LAN Link Networking and Go Connect Communications.
+Job cards, dispatch and reliable two-way sync for **LAN Link Networking** and **Go Connect Communications**.
+
+The office creates a job card and sends it to a technician's phone. The office can always see whether the card has
+actually reached the phone, and every update the technician makes (even with no signal) reaches the office, with the
+time it really happened.
+
+## What is in this repository
+
+| Part | What it is |
+| --- | --- |
+| `server/` | Node.js + TypeScript API (Fastify) on PostgreSQL. Holds the job cards and runs the sync engine. |
+| `web/` | React web app. Today: the office app (job cards, sync history, dashboard, team). Next: the technician app (installable on Android, works offline). |
+| `docker-compose.yml` | Everything needed to run it on your own Linux server: app, database, HTTPS, nightly backups. |
+| `docs/SYNC.md` | How sync works and why cards can't go missing. |
+| `docs/SELF-HOSTING.md` | Installing and running it on your own server. |
+
+## Build plan
+
+1. **Stage 1 (this stage):** server, database, sync engine with tests, office web app, self-hosting package.
+2. **Stage 2:** technician app (Android first, offline), photos, parts and job kits, customer signing on the phone or by link.
+3. **Stage 3:** live dashboard with TV mode and alerts, pilot alongside Odyssey.
+4. **Later:** workshop booking-in with Zebra labels, contracts register, Omnibooks link. The data model already has room for these.
+
+## Running it for development
+
+You need Node.js 22 and PostgreSQL 16.
+
+```bash
+npm install
+createdb jobcarder
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a-long-password' npm run seed -w server -- --demo
+npm run dev:server     # API on http://localhost:8080
+npm run dev:web        # web app on http://localhost:5173
+```
+
+`--demo` adds made-up technicians and customers (password `demo-password-1`) for trying things out.
+
+## Tests
+
+```bash
+npm test          # needs a local PostgreSQL; set TEST_DATABASE_BASE if it isn't postgres:postgres@localhost:5432
+npm run typecheck
+```
+
+The sync tests drive a simulated phone (`server/test/helpers.ts`, `FakePhone`) through offline work, retries,
+reassignment and paging, so the guarantees in `docs/SYNC.md` are checked on every change.
