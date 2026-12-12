@@ -16,6 +16,17 @@ time it really happened.
 | `docs/SYNC.md` | How sync works and why cards can't go missing. |
 | `docs/SELF-HOSTING.md` | Installing and running it on your own server. |
 
+## People, permissions and the audit log
+
+- **Roles:** Administrator (everything), Office (a tick list of what they may change), Technician (phone app only).
+  Office people start from a preset (Office manager, Capturer, Accounts, View only) and can be adjusted tick by tick
+  on the Team page. Changes apply straight away, without signing in again. Everyone in the office can still look at cards.
+- **Deleting job cards** hides them from every list and from the technician's phone. Nothing is destroyed: whoever may
+  delete can restore it from Audit log > Deleted job cards.
+- **Audit log** (Audit log page, for people with "See the audit log"): every change made in the office app, including
+  refused attempts and sign-ins, with who, when, the IP address and the wording before and after. The `audit_log` table
+  refuses updates and deletes at database level. Work done on technicians' phones is in each card's own history.
+
 ## Build plan
 
 1. **Stage 1 (this stage):** server, database, sync engine with tests, office web app, self-hosting package.

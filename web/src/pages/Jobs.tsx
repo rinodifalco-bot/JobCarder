@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, type Me } from '../api';
+import { api, can, type Me } from '../api';
 import type { CompanyFilter } from '../App';
 import { companyShort, dayhm, STATUS_LABEL } from '../format';
 import { usePoll } from '../usePoll';
@@ -26,7 +26,7 @@ export function Jobs({ co, selected, me }: { co: CompanyFilter; selected: string
     <main className="jobs">
       <section className="listcol">
         <div className="bar">
-          <button className="pri" onClick={() => setCreating(true)}>New job card</button>
+          {can('cards.create') && <button className="pri" onClick={() => setCreating(true)}>New job card</button>}
           <input type="search" placeholder="Search customer, job number or technician" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="open">Open jobs</option>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, token, type Me } from './api';
+import { api, can, setCurrentMe, token, type Me } from './api';
 import { Login } from './pages/Login';
 import { Jobs } from './pages/Jobs';
 import { Dashboard } from './pages/Dashboard';
@@ -11,6 +11,7 @@ import { Print } from './pages/Print';
 import { Workshop } from './pages/Workshop';
 import { Label } from './pages/Label';
 import { Reports } from './pages/Reports';
+import { Audit } from './pages/Audit';
 
 export type CompanyFilter = 'all' | 'lanlink' | 'goconnect';
 
@@ -41,6 +42,7 @@ export function App() {
   }, []);
   useEffect(() => { localStorage.setItem('jobcarder.co', co); }, [co]);
 
+  setCurrentMe(me);
   if (!checked) return null;
   if (!me) return <Login onIn={setMe} />;
   if (me.role === 'tech') {
@@ -51,8 +53,9 @@ export function App() {
   const [section, id] = hash.split('/').filter(Boolean);
   if (section === 'print' && id) return <Print id={id} />;
   if (section === 'label' && id) return <Label id={id} />;
-  const nav: [string, string][] = [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['customers', 'Customers'], ['parts', 'Parts'], ['dashboard', 'Dashboard'], ['reports', 'Reports'], ['team', 'Team'],
-    ...(me.role === 'admin' ? [['settings', 'Settings'] as [string, string]] : [])];
+  const all: (false | [string, string])[] = [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['customers', 'Customers'], ['parts', 'Parts'], ['dashboard', 'Dashboard'],
+    can('reports.view') && ['reports', 'Reports'], ['team', 'Team'], can('settings.manage') && ['settings', 'Settings'], can('audit.view') && ['audit', 'Audit log']];
+  const nav = all.filter((x): x is [string, string] => !!x);
   return (
     <>
       <header className="top">
@@ -69,7 +72,7 @@ export function App() {
           <button className="link" onClick={() => { token.clear(); setMe(null); }}>Sign out</button>
         </nav>
       </header>
-      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' ? <Reports co={co} /> : section === 'settings' && me.role === 'admin' ? <Settings /> : <Jobs co={co} selected={id ?? null} me={me} />}
+      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : <Jobs co={co} selected={id ?? null} me={me} />}
     </>
   );
 }

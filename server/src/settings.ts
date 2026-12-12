@@ -1,5 +1,6 @@
 /** Company settings: details printed on job cards, logo, next job number. */
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import type { Guards } from './perms.js';
 import { z } from 'zod';
 import type { Db } from './db.js';
 import { HttpError } from './jobs.js';
@@ -7,7 +8,8 @@ import { HttpError } from './jobs.js';
 const opt = (max = 500) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 const COLS = 'id, name, job_prefix, next_job_no, brand_color, address, phone, email, website, vat_number, reg_number, card_terms, label_width_mm, label_height_mm, (logo IS NOT NULL) AS has_logo';
 
-export async function registerSettings(app: FastifyInstance, db: Db, anyone: preHandlerHookHandler, admin: preHandlerHookHandler) {
+export async function registerSettings(app: FastifyInstance, db: Db, { anyone, can }: Guards) {
+  const admin = can('settings.manage');
   app.get('/api/companies', { preHandler: anyone }, async () => (await db.query(`SELECT ${COLS} FROM companies ORDER BY name`)).rows);
 
   app.patch('/api/companies/:id', { preHandler: admin }, async (req) => {

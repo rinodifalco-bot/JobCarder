@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, can } from '../api';
 import { dayhm } from '../format';
 import { WS_LABEL } from '../pages/Workshop';
 
@@ -43,7 +43,7 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; 
         <dt>Booked in</dt><dd>{dayhm(c.booked_in_at)}</dd>
       </dl>
       <div className="actions">
-        {NEXT[st].map((s) => (
+        {can('workshop.manage') && NEXT[st].map((s) => (
           <button key={s} className={s === 'ready' || s === 'collected' ? 'pri' : ''}
             onClick={() => (s === 'sent_out' || s === 'collected' ? setForm(s) : send(s))}>{WS_LABEL[s]}</button>
         ))}

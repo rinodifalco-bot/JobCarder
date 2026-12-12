@@ -204,9 +204,9 @@ export async function pull(q: Q, actor: Actor, cursor: number) {
   const cards = [];
   const removed: string[] = [];
   for (const r of batch) {
-    const c = (await q.query('SELECT assigned_to, status, signed_at FROM job_cards WHERE id = $1', [r.job_id])).rows[0];
+    const c = (await q.query('SELECT assigned_to, status, signed_at, deleted_at FROM job_cards WHERE id = $1', [r.job_id])).rows[0];
     const old = c?.status === 'signed' && c.signed_at && Date.now() - new Date(c.signed_at).getTime() > KEEP_SIGNED_DAYS * 86400000;
-    if (!c || c.assigned_to !== actor.id || c.status === 'draft' || c.status === 'cancelled' || old) removed.push(r.job_id);
+    if (!c || c.deleted_at || c.assigned_to !== actor.id || c.status === 'draft' || c.status === 'cancelled' || old) removed.push(r.job_id);
     else cards.push(await cardForPhone(q, r.job_id));
   }
   return { cursor: next, hasMore, cards, removed };

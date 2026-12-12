@@ -1,5 +1,6 @@
 /** Office back end: customers, sites, contacts, parts catalogue, job kits, job types, office edits to cards. */
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import type { Guards } from './perms.js';
 import { z } from 'zod';
 import { tx, type Db } from './db.js';
 import { addOfficeNote, addOfficeParts, HttpError, removeOfficePart } from './jobs.js';
@@ -43,13 +44,13 @@ async function update(db: Db, table: string, id: string, patch: Record<string, u
   if (!r.rowCount) throw new HttpError(404, 'Not found');
 }
 
-export async function registerOffice(app: FastifyInstance, db: Db, office: preHandlerHookHandler, admin: preHandlerHookHandler) {
+export async function registerOffice(app: FastifyInstance, db: Db, { office, can }: Guards) {
   // ---------- customers ----------
   app.get('/api/customers', { preHandler: office }, async (req) => {
     const { q = '', companyId, inactive } = req.query as { q?: string; companyId?: string; inactive?: string };
     const r = await db.query(
       `SELECT c.*, (SELECT count(*)::int FROM customer_sites s WHERE s.customer_id = c.id AND s.active) AS site_count,
-         (SELECT count(*)::int FROM job_cards j WHERE j.customer_id = c.id AND j.status NOT IN ('signed', 'cancelled')) AS open_jobs
+         (SELECT count(*)::int FROM job_cards j WHERE j.customer_id = c.id AND j.deleted_at IS NULL AND j.status NOT IN ('signed', 'cancelled')) AS open_jobs
        FROM customers c
        WHERE ($1 = '' OR lower(c.name) LIKE '%' || lower($1) || '%' OR lower(COALESCE(c.contact_name, '')) LIKE '%' || lower($1) || '%')
          AND ($2::text IS NULL OR c.company_id = $2) AND ($3 OR c.active)
@@ -68,14 +69,14 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
       db.query('SELECT * FROM customer_contacts WHERE customer_id = $1 ORDER BY active DESC, name', [id]),
       db.query(
         `SELECT j.id, j.job_no, j.status, j.job_type, j.due_at, j.created_at, j.site_address, u.name AS tech_name
-         FROM job_cards j LEFT JOIN users u ON u.id = j.assigned_to WHERE j.customer_id = $1 ORDER BY j.created_at DESC LIMIT 50`,
+         FROM job_cards j LEFT JOIN users u ON u.id = j.assigned_to WHERE j.customer_id = $1 AND j.deleted_at IS NULL ORDER BY j.created_at DESC LIMIT 50`,
         [id],
       ),
     ]);
     return { ...c, sites: sites.rows, contacts: contacts.rows, jobs: jobs.rows };
   });
 
-  app.post('/api/customers', { preHandler: office }, async (req) => {
+  app.post('/api/customers', { preHandler: can('customers.edit')}, async (req) => {
     const b = Customer.parse(req.body);
     return tx(db, async (q) => {
       const c = (
@@ -94,7 +95,7 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     });
   });
 
-  app.patch('/api/customers/:id', { preHandler: office }, async (req) => {
+  app.patch('/api/customers/:id', { preHandler: can('customers.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = Customer.omit({ companyId: true }).extend({ active: z.boolean() }).partial().parse(req.body);
     await update(db, 'customers', id, b, {
@@ -103,7 +104,7 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     return { ok: true };
   });
 
-  app.post('/api/customers/:id/sites', { preHandler: office }, async (req) => {
+  app.post('/api/customers/:id/sites', { preHandler: can('customers.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = Site.parse(req.body);
     const r = await db.query(
@@ -113,14 +114,14 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     return r.rows[0];
   });
 
-  app.patch('/api/sites/:id', { preHandler: office }, async (req) => {
+  app.patch('/api/sites/:id', { preHandler: can('customers.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = Site.extend({ active: z.boolean() }).partial().parse(req.body);
     await update(db, 'customer_sites', id, b, { name: 'name', address: 'address', contactName: 'contact_name', contactPhone: 'contact_phone', notes: 'notes', active: 'active' });
     return { ok: true };
   });
 
-  app.post('/api/customers/:id/contacts', { preHandler: office }, async (req) => {
+  app.post('/api/customers/:id/contacts', { preHandler: can('customers.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = Contact.parse(req.body);
     const r = await db.query('INSERT INTO customer_contacts (customer_id, name, role, phone, email) VALUES ($1,$2,$3,$4,$5) RETURNING *', [
@@ -129,7 +130,7 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     return r.rows[0];
   });
 
-  app.patch('/api/contacts/:id', { preHandler: office }, async (req) => {
+  app.patch('/api/contacts/:id', { preHandler: can('customers.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = Contact.extend({ active: z.boolean() }).partial().parse(req.body);
     await update(db, 'customer_contacts', id, b, { name: 'name', role: 'role', phone: 'phone', email: 'email', active: 'active' });
@@ -148,7 +149,7 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     return r.rows;
   });
 
-  app.post('/api/parts', { preHandler: office }, async (req) => {
+  app.post('/api/parts', { preHandler: can('parts.edit')}, async (req) => {
     const b = Part.parse(req.body);
     try {
       const r = await db.query(
@@ -162,7 +163,7 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     }
   });
 
-  app.patch('/api/parts/:id', { preHandler: office }, async (req) => {
+  app.patch('/api/parts/:id', { preHandler: can('parts.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = Part.extend({ active: z.boolean() }).partial().parse(req.body);
     try {
@@ -195,7 +196,7 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     }
   };
 
-  app.post('/api/kits', { preHandler: office }, async (req) => {
+  app.post('/api/kits', { preHandler: can('parts.edit')}, async (req) => {
     const b = Kit.parse(req.body);
     return tx(db, async (q) => {
       const k = (await q.query('INSERT INTO job_kits (name, description) VALUES ($1,$2) RETURNING id', [b.name, b.description])).rows[0];
@@ -204,7 +205,7 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     });
   });
 
-  app.patch('/api/kits/:id', { preHandler: office }, async (req) => {
+  app.patch('/api/kits/:id', { preHandler: can('parts.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = Kit.extend({ active: z.boolean() }).partial().parse(req.body);
     await tx(db, async (q) => {
@@ -218,13 +219,13 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
   // ---------- job types ----------
   app.get('/api/job-types', { preHandler: office }, async () => (await db.query('SELECT * FROM job_types ORDER BY active DESC, sort, name')).rows);
 
-  app.post('/api/job-types', { preHandler: admin }, async (req) => {
+  app.post('/api/job-types', { preHandler: can('settings.manage')}, async (req) => {
     const b = z.object({ name: z.string().trim().min(1).max(100) }).parse(req.body);
     const r = await db.query('INSERT INTO job_types (name, sort) VALUES ($1, (SELECT COALESCE(max(sort), 0) + 10 FROM job_types)) ON CONFLICT (name) DO UPDATE SET active = true RETURNING *', [b.name]);
     return r.rows[0];
   });
 
-  app.patch('/api/job-types/:id', { preHandler: admin }, async (req) => {
+  app.patch('/api/job-types/:id', { preHandler: can('settings.manage')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = z.object({ name: z.string().trim().min(1).max(100), sort: z.number().int(), active: z.boolean() }).partial().parse(req.body);
     await update(db, 'job_types', id, b, { name: 'name', sort: 'sort', active: 'active' });
@@ -232,14 +233,14 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
   });
 
   // ---------- office additions to job cards ----------
-  app.post('/api/cards/:id/notes', { preHandler: office }, async (req) => {
+  app.post('/api/cards/:id/notes', { preHandler: can('cards.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = z.object({ body: z.string().trim().min(1).max(5000), internal: z.boolean().default(false) }).parse(req.body);
     await tx(db, (q) => addOfficeNote(q, req.user, id, b.body, b.internal));
     return { ok: true };
   });
 
-  app.post('/api/cards/:id/parts', { preHandler: office }, async (req) => {
+  app.post('/api/cards/:id/parts', { preHandler: can('cards.edit')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = z
       .object({
@@ -265,7 +266,7 @@ export async function registerOffice(app: FastifyInstance, db: Db, office: preHa
     return { ok: true, added: items.length };
   });
 
-  app.delete('/api/cards/:id/parts/:partRowId', { preHandler: office }, async (req) => {
+  app.delete('/api/cards/:id/parts/:partRowId', { preHandler: can('cards.edit')}, async (req) => {
     const { id, partRowId } = req.params as { id: string; partRowId: string };
     await tx(db, (q) => removeOfficePart(q, req.user, id, partRowId));
     return { ok: true };

@@ -1,5 +1,6 @@
 /** Office reports. All periods are [from, to) and filter on when the work happened. */
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import type { Guards } from './perms.js';
 import { z } from 'zod';
 import type { Db } from './db.js';
 
@@ -13,7 +14,7 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export async function summary(db: Db, from: string, to: string, companyId: string | null) {
   const p = [from, to, companyId];
-  const co = `($3::text IS NULL OR j.company_id = $3)`;
+  const co = `(j.deleted_at IS NULL AND ($3::text IS NULL OR j.company_id = $3))`;
   const [totals, techs, types, customers, parts, sync, workshop] = await Promise.all([
     db.query(
       `SELECT
@@ -102,7 +103,8 @@ const csvCell = (v: unknown) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export async function registerReports(app: FastifyInstance, db: Db, office: preHandlerHookHandler) {
+export async function registerReports(app: FastifyInstance, db: Db, { can }: Guards) {
+  const office = can('reports.view');
   app.get('/api/reports/summary', { preHandler: office }, async (req) => {
     const r = Range.parse(req.query);
     return summary(db, r.from, r.to, r.companyId ?? null);
@@ -118,7 +120,7 @@ export async function registerReports(app: FastifyInstance, db: Db, office: preH
            (SELECT string_agg(p.name || ' x' || p.qty::float, '; ' ORDER BY p.added_at) FROM job_parts p WHERE p.job_id = j.id AND p.removed_at IS NULL) AS parts,
            j.description
          FROM job_cards j JOIN companies co ON co.id = j.company_id LEFT JOIN users u ON u.id = j.assigned_to
-         WHERE j.created_at >= $1 AND j.created_at < $2 AND ($3::text IS NULL OR j.company_id = $3)
+         WHERE j.deleted_at IS NULL AND j.created_at >= $1 AND j.created_at < $2 AND ($3::text IS NULL OR j.company_id = $3)
          ORDER BY j.created_at`,
         [r.from, r.to, r.companyId ?? null],
       )

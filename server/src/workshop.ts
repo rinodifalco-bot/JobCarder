@@ -1,5 +1,6 @@
 /** Workshop booking-in: status changes, labels for Zebra printers. */
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import type { Guards } from './perms.js';
 import { z } from 'zod';
 import { tx, type Db, type Q } from './db.js';
 import { addEvent, forward, HttpError, lockCard, notify, type Actor, type Status } from './jobs.js';
@@ -90,8 +91,8 @@ export function zplLabel(o: { jobNo: string; customer: string; item: string; dat
   ].join('\n');
 }
 
-export async function registerWorkshop(app: FastifyInstance, db: Db, office: preHandlerHookHandler) {
-  app.post('/api/cards/:id/workshop', { preHandler: office }, async (req) => {
+export async function registerWorkshop(app: FastifyInstance, db: Db, { office, can }: Guards) {
+  app.post('/api/cards/:id/workshop', { preHandler: can('workshop.manage')}, async (req) => {
     const { id } = req.params as { id: string };
     const b = WorkshopChange.parse(req.body);
     await tx(db, (q) => changeWorkshopStatus(q, req.user, id, b));

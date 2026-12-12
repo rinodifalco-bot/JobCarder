@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, can } from '../api';
 import type { CatalogPart } from '../components/PartPicker';
 import { usePoll } from '../usePoll';
 
@@ -36,9 +36,9 @@ export function Parts() {
               <tr key={p.id} className={p.active ? '' : 'mute'}>
                 <td>{p.name}{p.code && <><br /><span className="mute small">{p.code}</span></>}</td><td>{p.category}</td><td>{p.unit}</td>
                 <td>{p.sell_price != null ? `R ${p.sell_price.toFixed(2)}` : ''}</td>
-                <td className="nowrap">
+                <td className="nowrap">{can('parts.edit') && <>
                   <button className="sm" onClick={() => setF({ id: p.id, code: p.code ?? '', name: p.name, category: p.category ?? '', unit: p.unit ?? '', costPrice: p.cost_price?.toString() ?? '', sellPrice: p.sell_price?.toString() ?? '' })}>Edit</button>{' '}
-                  <button className="sm" onClick={async () => { await api('PATCH', `/api/parts/${p.id}`, { active: !p.active }); refresh(); }}>{p.active ? 'Remove' : 'Restore'}</button>
+                  <button className="sm" onClick={async () => { await api('PATCH', `/api/parts/${p.id}`, { active: !p.active }); refresh(); }}>{p.active ? 'Remove' : 'Restore'}</button></>}
                 </td>
               </tr>
             ))}</tbody>
@@ -46,7 +46,7 @@ export function Parts() {
           {parts && !allParts.length && <p className="mute">No parts yet. Add your common stock items on the right.</p>}
         </section>
         <section>
-          <form className="panel" onSubmit={async (e) => {
+          {can('parts.edit') && <form className="panel" onSubmit={async (e) => {
             e.preventDefault(); setErr('');
             const body = { code: f.code, name: f.name, category: f.category, unit: f.unit, costPrice: num(f.costPrice), sellPrice: num(f.sellPrice) };
             try { if (f.id) await api('PATCH', `/api/parts/${f.id}`, body); else await api('POST', '/api/parts', body); setF(blank); refresh(); refreshKits(); }
@@ -64,7 +64,7 @@ export function Parts() {
             </div>
             {err && <p className="err">{err}</p>}
             <div className="actions"><button className="pri">{f.id ? 'Save part' : 'Add part'}</button>{f.id && <button type="button" onClick={() => setF(blank)}>Cancel</button>}</div>
-          </form>
+          </form>}
 
           <div className="panel" style={{ marginTop: 16 }}>
             <h2>Job kits</h2>
@@ -72,8 +72,8 @@ export function Parts() {
             <ul className="cards">{(kits ?? []).map((k) => (
               <li key={k.id} className={k.active ? '' : 'mute'}><b>{k.name}</b>{!k.active && ' (removed)'}<br />
                 <span className="small">{k.items.map((i) => `${i.name} x${i.qty}${i.unit ? ' ' + i.unit : ''}`).join(', ')}</span>
-                <div className="actions"><button className="sm" onClick={() => setKit({ id: k.id, name: k.name, description: k.description ?? '', items: k.items.map((i) => ({ partId: i.partId, qty: i.qty })) })}>Edit</button>
-                  <button className="sm" onClick={async () => { await api('PATCH', `/api/kits/${k.id}`, { active: !k.active }); refreshKits(); }}>{k.active ? 'Remove' : 'Restore'}</button></div></li>
+                {can('parts.edit') && <div className="actions"><button className="sm" onClick={() => setKit({ id: k.id, name: k.name, description: k.description ?? '', items: k.items.map((i) => ({ partId: i.partId, qty: i.qty })) })}>Edit</button>
+                  <button className="sm" onClick={async () => { await api('PATCH', `/api/kits/${k.id}`, { active: !k.active }); refreshKits(); }}>{k.active ? 'Remove' : 'Restore'}</button></div>}</li>
             ))}</ul>
             {kit ? (
               <form className="sub" onSubmit={async (e) => {
@@ -97,7 +97,7 @@ export function Parts() {
                   <button className="pri sm">Save kit</button><button type="button" className="sm" onClick={() => setKit(null)}>Cancel</button>
                 </div>
               </form>
-            ) : <button className="sm" disabled={!allParts.length} onClick={() => setKit({ name: '', description: '', items: [{ partId: '', qty: 1 }] })}>New kit</button>}
+            ) : can('parts.edit') && <button className="sm" disabled={!allParts.length} onClick={() => setKit({ name: '', description: '', items: [{ partId: '', qty: 1 }] })}>New kit</button>}
           </div>
         </section>
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, can } from '../api';
 import type { CompanyFilter } from '../App';
 import { companyShort, dayhm, isoToLocal, localToIso } from '../format';
 import { usePoll } from '../usePoll';
@@ -40,7 +40,7 @@ export function Workshop({ co }: { co: CompanyFilter }) {
               const exact = found.find((c) => c.job_no.toLowerCase() === q.trim().toLowerCase());
               if (exact) location.hash = `#/jobs/${exact.id}`;
             }} />
-          <button className="pri" onClick={() => setBooking(true)}>Book in an item</button>
+          {can('cards.create') && <button className="pri" onClick={() => setBooking(true)}>Book in an item</button>}
         </div>
       </div>
       <div className="board">

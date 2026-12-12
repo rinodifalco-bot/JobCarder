@@ -41,8 +41,8 @@ The server, in order:
 2. **Records the receipts.** A receipt means "this phone has stored version N of this card". The first receipt moves
    the card from *Sent* to *On phone*.
 3. **Returns everything that changed** for this technician since `cursor`, using the `change_log` table: one row is
-   written for every change that a technician should hear about. Cards that are no longer theirs come back in
-   `removed`. Results are paged (`hasMore`), and the new cursor never skips a change.
+   written for every change that a technician should hear about. Cards that are no longer theirs (reassigned, cancelled or deleted in the office) come back in
+   `removed`. Updates the phone already queued for such a card are still accepted, so no work is lost. Results are paged (`hasMore`), and the new cursor never skips a change.
 
 Photos and signatures are uploaded separately with `PUT /api/sync/attachments/:id`, where the id is made on the phone,
 so a retried upload is stored once.
