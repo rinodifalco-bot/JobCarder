@@ -14,6 +14,7 @@ import { registerSettings } from './settings.js';
 import { registerWorkshop } from './workshop.js';
 import { registerReports } from './reports.js';
 import { registerLists } from './lists.js';
+import { registerCosting } from './costing.js';
 import { registerAudit, writeAudit } from './audit.js';
 import { ALL_PERMISSIONS, effective, PERMISSIONS, PRESETS, type Guards, type Permission } from './perms.js';
 
@@ -97,7 +98,12 @@ export async function buildApp(db: Db, cfg: Config) {
     if (reply.sent) return;
     if (!req.perms?.includes(perm)) return reply.status(403).send({ error: `You don't have permission to: ${PERMISSIONS[perm].toLowerCase()}` });
   };
-  const guards: Guards = { anyone, office, can };
+  const canAny = (...perms: Permission[]) => async (req: FastifyRequest, reply: FastifyReply) => {
+    await office(req, reply);
+    if (reply.sent) return;
+    if (!perms.some((p) => req.perms?.includes(p))) return reply.status(403).send({ error: 'You don\'t have permission for this' });
+  };
+  const guards: Guards = { anyone, office, can, canAny };
 
   registerAudit(app, db);
 
@@ -145,7 +151,7 @@ export async function buildApp(db: Db, cfg: Config) {
 
   app.get('/api/users', { preHandler: office }, async () => {
     const r = await db.query(
-      `SELECT u.id, u.name, u.email, u.phone, u.role, u.active, u.title, u.permissions,
+      `SELECT u.id, u.name, u.email, u.phone, u.role, u.active, u.title, u.permissions, u.labour_rate_id,
          (SELECT array_agg(company_id ORDER BY company_id) FROM user_companies WHERE user_id = u.id) AS companies,
          (SELECT max(last_seen_at) FROM devices WHERE user_id = u.id) AS last_seen_at
        FROM users u ORDER BY u.active DESC, u.name`,
@@ -160,6 +166,7 @@ export async function buildApp(db: Db, cfg: Config) {
     role: Role,
     title: z.string().max(100).nullish(),
     permissions: Perms.optional(),
+    labourRateId: z.string().uuid().nullish(),
     password: z.string().min(8),
     companies: z.array(z.string()).min(1),
   });
@@ -170,8 +177,8 @@ export async function buildApp(db: Db, cfg: Config) {
     return tx(db, async (q) => {
       const dup = await q.query('SELECT 1 FROM users WHERE lower(email) = lower($1)', [b.email]);
       if (dup.rowCount) throw new HttpError(409, 'Someone already uses that email address');
-      const u = await q.query('INSERT INTO users (name, email, phone, role, title, permissions, password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [
-        b.name, b.email, b.phone ?? null, b.role, b.title ?? null, b.role === 'office' ? b.permissions ?? null : null, await hashPassword(b.password),
+      const u = await q.query('INSERT INTO users (name, email, phone, role, title, permissions, labour_rate_id, password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [
+        b.name, b.email, b.phone ?? null, b.role, b.title ?? null, b.role === 'office' ? b.permissions ?? null : null, b.labourRateId ?? null, await hashPassword(b.password),
       ]);
       for (const c of b.companies) await q.query('INSERT INTO user_companies (user_id, company_id) VALUES ($1,$2)', [u.rows[0].id, c]);
       return { id: u.rows[0].id };
@@ -203,6 +210,7 @@ export async function buildApp(db: Db, cfg: Config) {
       const sets: Record<string, unknown> = {};
       for (const k of ['name', 'email', 'phone', 'title', 'active'] as const) if (b[k] !== undefined) sets[k] = b[k] ?? null;
       if (b.role !== undefined) sets.role = b.role;
+      if (b.labourRateId !== undefined) sets.labour_rate_id = b.labourRateId ?? null;
       if (b.permissions !== undefined || (b.role && b.role !== 'office')) sets.permissions = role === 'office' ? b.permissions ?? null : null;
       if (b.password) sets.password_hash = await hashPassword(b.password);
       const keys = Object.keys(sets);
@@ -390,6 +398,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerWorkshop(app, db, guards);
   await registerReports(app, db, guards);
   await registerLists(app, db, guards);
+  await registerCosting(app, db, guards);
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

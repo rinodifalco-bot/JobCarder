@@ -30,8 +30,40 @@ export function Settings() {
           <button className="sm">Add</button>
         </form>
       </section>
+      <Rates />
       <Lists />
     </main>
+  );
+}
+
+interface Rate { id: string; name: string; rate: number; active: boolean }
+
+/** Labour rates by grade, used when costing a job. A change only affects jobs costed afterwards. */
+function Rates() {
+  const { data, refresh } = usePoll(() => api<Rate[]>('GET', '/api/labour-rates'), [], 60000);
+  const [f, setF] = useState({ name: '', rate: '' });
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); refresh(); } catch (x) { setErr((x as Error).message); } };
+  return (
+    <section className="panel" style={{ marginTop: 16, maxWidth: 640 }}>
+      <h2>Labour rates</h2>
+      <p className="mute small">Rand per hour, excluding VAT. Set each person's usual grade on the Team page. Changing a rate doesn't alter jobs that were already costed.</p>
+      <ul className="cards">{(data ?? []).map((r) => (
+        <li key={r.id} className={`row2 ${r.active ? '' : 'mute'}`}>
+          <span>{r.name}{!r.active && ' (removed)'}</span>
+          <span className="nowrap">R <input className="money" aria-label={`Rate for ${r.name}`} inputMode="decimal" value={edits[r.id] ?? String(r.rate)} onChange={(e) => setEdits({ ...edits, [r.id]: e.target.value })} /> /h{' '}
+            {edits[r.id] !== undefined && edits[r.id] !== String(r.rate) && <button className="sm pri" onClick={() => run(async () => { await api('PATCH', `/api/labour-rates/${r.id}`, { rate: Number(edits[r.id]) }); setEdits({ ...edits, [r.id]: undefined as unknown as string }); })}>Save</button>}{' '}
+            <button className="sm" onClick={() => run(() => api('PATCH', `/api/labour-rates/${r.id}`, { active: !r.active }))}>{r.active ? 'Remove' : 'Restore'}</button></span>
+        </li>
+      ))}</ul>
+      <form className="row2" onSubmit={(e) => { e.preventDefault(); run(async () => { await api('POST', '/api/labour-rates', { name: f.name.trim(), rate: Number(f.rate) }); setF({ name: '', rate: '' }); }); }}>
+        <input aria-label="Grade name" placeholder="Grade, e.g. Apprentice" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+        <input aria-label="Rand per hour" className="money" placeholder="R / hour" inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} required />
+        <button className="sm">Add</button>
+      </form>
+      {err && <p className="err">{err}</p>}
+    </section>
   );
 }
 

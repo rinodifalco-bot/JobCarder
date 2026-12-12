@@ -245,3 +245,20 @@ button.chipBtn[aria-pressed='true'] { background: var(--ink); color: var(--bg); 
 .photoPick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
 .thumbs img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
+
+/* costing */
+.costing { max-width: 1000px; }
+.costing h2 { margin-top: 20px; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+input.money { width: 120px; text-align: right; }
+input.money.bad { border-color: var(--red); }
+.costing select { min-width: 160px; }
+table.totals { width: auto; margin: 20px 0 16px auto; min-width: 320px; }
+table.totals th { font-weight: 500; }
+table.totals td { text-align: right; }
+table.totals tr.grand th, table.totals tr.grand td { font-weight: 800; font-size: 18px; border-top: 2px solid var(--ink); }
+.accst { display: inline-block; padding: 4px 10px; border-radius: 12px; font-weight: 700; font-size: 14px; background: var(--line); }
+.accst.sent { background: #f0a530; color: #111; }
+.accst.invoiced { background: #1f7a3a; color: #fff; }
+.alert.ok { background: #1f7a3a; color: #fff; }
+@media print { .noprint, header.top { display: none !important; } .costing input, .costing select { border: 0; } }
