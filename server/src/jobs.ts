@@ -194,6 +194,21 @@ export async function cancelCard(q: Q, actor: Actor, id: string, reason: string)
   await notify(q, id, [card.assigned_to]);
 }
 
+/** The office marks an on-site job done, for work finished without the phone app (e.g. phoned in by the technician). */
+export async function markDoneInOffice(q: Q, actor: Actor, id: string, note: string) {
+  const card = await lockCard(q, id);
+  if (card.kind === 'workshop') throw new HttpError(400, 'Workshop items are finished with "Ready for collection"');
+  if (['done', 'signed', 'cancelled'].includes(card.status)) throw new HttpError(400, `This job is already ${card.status}`);
+  await q.query(
+    `UPDATE job_cards SET status = 'done', done_at = COALESCE(done_at, now()),
+       accounting_status = CASE WHEN accounting_status = 'none' THEN 'ready' ELSE accounting_status END,
+       version = version + 1, updated_at = now() WHERE id = $1`,
+    [id],
+  );
+  await addEvent(q, { jobId: id, kind: 'done', summary: `Marked done in the office by ${actor.name}${note ? ': ' + note : ''}`, actorId: actor.id });
+  await notify(q, id, [card.assigned_to]);
+}
+
 // ---------- read models ----------
 
 export type Rag = 'red' | 'amber' | 'green' | 'grey';

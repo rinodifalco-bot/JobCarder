@@ -129,7 +129,8 @@ export function Costing({ id }: { id: string }) {
         <span className="mute">Job status: {STATUS_LABEL[c.status] ?? c.status}{c.done_at && `, done ${dayhm(c.done_at)}`}{c.signed_by_name && `, signed by ${c.signed_by_name}`}</span></p>
       {c.kind === 'workshop' && <p>{[c.item_description, c.item_make, c.item_model].filter(Boolean).join(' · ')} · {warrantyText(c.under_warranty)}{c.warranty_notes && ` (${c.warranty_notes})`}</p>}
       <p className="pre small">{c.description}</p>
-      {!finished && <p className="alert amber">The job isn't finished yet. You can start the costing, but it can only go to accounts once the job is done.</p>}
+      {!finished && <p className="alert amber">The job isn't finished yet. You can start the costing, but it can only go to accounts once the job is done. {c.kind === 'workshop' ? <>Mark it <b>Ready for collection</b> in the workshop box on the job card.</> : <>Use <b>Mark job done</b> on the <a href={`#/jobs/${id}`}>job card</a>.</>}</p>}
+        {finished && !locked && !c.costed_at && <p className="mute small">Next: fill in the prices and click <b>Save costing</b>. Then <b>Send to accounts</b> appears.</p>}
       {c.accounting_status === 'sent' && <p className="alert amber">Sent to accounts by {c.accounts_sent_by_name} {dayhm(c.accounts_sent_at)}. It can't be changed unless accounts send it back.</p>}
       {c.accounting_status === 'invoiced' && <p className="alert ok">Captured in Omnibooks by {c.accounts_done_by_name} {dayhm(c.accounts_done_at)}. Invoice {c.accounting_ref}.</p>}
 

@@ -55,6 +55,7 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
   const [note, setNote] = useState('');
   const [internal, setInternal] = useState(true);
   const [cancelling, setCancelling] = useState(false);
+  const [finishing, setFinishing] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [photoTag, setPhotoTag] = useState('');
   const [uploading, setUploading] = useState('');
@@ -124,6 +125,9 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
         )}
         {live && can('cards.send') && c.status === 'draft' && c.assigned_to && <button className="pri" onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Sent.')}>Send to {first}'s phone</button>}
         {live && can('cards.send') && ['sent', 'received', 'opened', 'started'].includes(c.status) && <button onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Resent. The phone gets a fresh copy on its next sync.')}>Resend to phone</button>}
+        {canEdit && c.kind !== 'workshop' && !['done', 'signed'].includes(c.status) && (
+          <button className="pri" onClick={() => setFinishing('')}>Mark job done</button>
+        )}
         {live && can('cards.cancel') && c.status !== 'signed' && (
           <button onClick={() => { setReason(''); setCancelling(true); }}>Cancel job</button>
         )}
@@ -131,6 +135,15 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
           <button className="danger" onClick={() => { const r = window.prompt(`Delete ${c.job_no}? It disappears from all lists and from the phone, and the audit log records it. An admin can restore it. Reason:`); if (r !== null) act(() => api('DELETE', `/api/cards/${c.id}`, { reason: r }), 'Deleted.'); }}>Delete</button>
         )}
       </div>
+      {finishing !== null && (
+        <form className="sub" onSubmit={(e) => { e.preventDefault(); act(() => api('POST', `/api/cards/${c.id}/done`, { note: finishing }).then(() => setFinishing(null)), 'Marked done. You can now cost it and send it to accounts.'); }}>
+          <h4>Mark {c.job_no} done</h4>
+          <p className="mute small">For work finished without the phone app. The job history and audit log show that the office marked it done.</p>
+          <label htmlFor="fn">Note (optional)</label>
+          <input id="fn" value={finishing} onChange={(e) => setFinishing(e.target.value)} placeholder="e.g. Tech phoned in, all points tested" />
+          <div className="actions"><button className="pri sm">Mark done</button><button type="button" className="sm" onClick={() => setFinishing(null)}>Cancel</button></div>
+        </form>
+      )}
       {cancelling && (
         <form className="sub" onSubmit={(e) => { e.preventDefault(); act(() => api('POST', `/api/cards/${c.id}/cancel`, { reason }).then(() => setCancelling(false)), 'Cancelled.'); }}>
           <h4>Cancel {c.job_no}</h4>

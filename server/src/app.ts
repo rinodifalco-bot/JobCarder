@@ -6,7 +6,7 @@ import fastifyStatic from '@fastify/static';
 import { z, ZodError } from 'zod';
 import type { Config } from './config.js';
 import { tx, type Db } from './db.js';
-import { addEvent, cancelCard, createCard, HttpError, lockCard, notify, ragFor, sendCard, updateCard, type Actor } from './jobs.js';
+import { addEvent, cancelCard, createCard, HttpError, lockCard, markDoneInOffice, notify, ragFor, sendCard, updateCard, type Actor } from './jobs.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { handleSync, saveAttachment } from './sync.js';
 import { registerOffice } from './office.js';
@@ -314,6 +314,14 @@ export async function buildApp(db: Db, cfg: Config) {
   app.post('/api/cards/:id/send', { preHandler: can('cards.send') }, async (req) => {
     const { id } = req.params as { id: string };
     await tx(db, (q) => sendCard(q, req.user, id));
+    return { ok: true };
+  });
+
+  app.post('/api/cards/:id/done', { preHandler: can('cards.edit') }, async (req) => {
+    const { id } = req.params as { id: string };
+    const { note = '' } = z.object({ note: z.string().max(500).optional() }).parse(req.body ?? {});
+    await tx(db, (q) => markDoneInOffice(q, req.user, id, note.trim()));
+    if (note.trim()) req.auditNote = { changes: { note: { to: note.trim() } } };
     return { ok: true };
   });
 
