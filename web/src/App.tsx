@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react';
+import { api, token, type Me } from './api';
+import { Login } from './pages/Login';
+import { Jobs } from './pages/Jobs';
+import { Dashboard } from './pages/Dashboard';
+import { Team } from './pages/Team';
+
+export type CompanyFilter = 'all' | 'lanlink' | 'goconnect';
+
+function useHash() {
+  const [hash, setHash] = useState(location.hash.slice(1) || '/jobs');
+  useEffect(() => {
+    const on = () => setHash(location.hash.slice(1) || '/jobs');
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  return hash;
+}
+
+export function App() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [co, setCo] = useState<CompanyFilter>(() => (localStorage.getItem('jobcarder.co') as CompanyFilter) || 'all');
+  const hash = useHash();
+
+  useEffect(() => {
+    const load = () => {
+      if (!token.get()) { setMe(null); setChecked(true); return; }
+      api<Me>('GET', '/api/me').then(setMe, () => setMe(null)).finally(() => setChecked(true));
+    };
+    load();
+    addEventListener('jobcarder:signed-out', load);
+    return () => removeEventListener('jobcarder:signed-out', load);
+  }, []);
+  useEffect(() => { localStorage.setItem('jobcarder.co', co); }, [co]);
+
+  if (!checked) return null;
+  if (!me) return <Login onIn={setMe} />;
+  if (me.role === 'tech') {
+    return <main className="pad"><h1>Hi {me.name}</h1><p>The technician app is coming in the next stage. For now, please use this on the office computer.</p>
+      <button onClick={() => { token.clear(); setMe(null); }}>Sign out</button></main>;
+  }
+
+  const [section, id] = hash.split('/').filter(Boolean);
+  const nav: [string, string][] = [['jobs', 'Job cards'], ['dashboard', 'Dashboard'], ['team', 'Team']];
+  return (
+    <>
+      <header className="top">
+        <a href="#/jobs" className="brand">JobCarder</a>
+        <div className="seg" role="group" aria-label="Company">
+          {(['all', 'lanlink', 'goconnect'] as const).map((k) => (
+            <button key={k} aria-pressed={co === k} onClick={() => setCo(k)}>
+              {k === 'all' ? 'Both companies' : k === 'lanlink' ? 'LAN Link' : 'Go Connect'}
+            </button>
+          ))}
+        </div>
+        <nav>
+          {nav.map(([k, l]) => <a key={k} href={`#/${k}`} aria-current={section === k ? 'page' : undefined}>{l}</a>)}
+          <button className="link" onClick={() => { token.clear(); setMe(null); }}>Sign out</button>
+        </nav>
+      </header>
+      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : <Jobs co={co} selected={id ?? null} me={me} />}
+    </>
+  );
+}

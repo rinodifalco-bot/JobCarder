@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'react';
+import { api, imageUrl, type Me } from '../api';
+import { ago, dayhm, dur, hm, isOnline, reached, STATUS_LABEL, STEPS } from '../format';
+import { usePoll } from '../usePoll';
+
+interface Detail {
+  id: string; job_no: string; company_id: string; kind: string; status: string; customer_name: string; site_address: string | null;
+  contact_name: string | null; contact_phone: string | null; job_type: string | null; description: string; priority: string;
+  due_at: string | null; sent_at: string | null; assigned_to: string | null; tech_name: string | null; tech_last_seen: string | null;
+  signed_by_name: string | null; created_by_name: string | null; rag: string; reason: string; accounting_status: string;
+  events: { id: number; kind: string; summary: string; client_time: string; server_time: string; actor: string | null }[];
+  parts: { id: string; name: string; qty: number; unit: string | null; added_by_name: string | null }[];
+  notes: { id: string; body: string; written_at: string; author: string | null }[];
+  attachments: { id: string; kind: string; tag: string | null; taken_at: string }[];
+}
+interface Tech { id: string; name: string; role: string; active: boolean; companies: string[] | null }
+
+const COMPANY: Record<string, string> = { lanlink: 'LAN Link Networking', goconnect: 'Go Connect Communications' };
+const TAG_ORDER = ['Before', 'During', 'After', 'Damage found'];
+
+function Photo({ id, label }: { id: string; label: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    let url: string | null = null;
+    imageUrl(id).then((u) => { url = u; setSrc(u); }, () => {});
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [id]);
+  return (
+    <>
+      <button className="photo" onClick={() => setBig(true)} aria-label={`Open ${label}`}>
+        {src ? <img src={src} alt={label} /> : <span className="ph" />}<span>{label}</span>
+      </button>
+      {big && src && (
+        <dialog open className="viewer" onClick={() => setBig(false)}>
+          <img src={src} alt={label} /><p>{label}</p><button onClick={() => setBig(false)}>Close</button>
+        </dialog>
+      )}
+    </>
+  );
+}
+
+export function CardDetail({ id, onChanged }: { id: string; onChanged: () => void; me: Me }) {
+  const { data: c, error, refresh } = usePoll(() => api<Detail>('GET', `/api/cards/${id}`), [id]);
+  const [techs, setTechs] = useState<Tech[]>([]);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { api<Tech[]>('GET', '/api/users').then((u) => setTechs(u.filter((x) => x.role === 'tech' && x.active))); }, []);
+
+  if (error && !c) return <div className="panel"><p className="err">{error}</p></div>;
+  if (!c) return <div className="panel"><p className="mute">Loading…</p></div>;
+
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    setMsg('');
+    try { await fn(); setMsg(done); refresh(); onChanged(); } catch (e) { setMsg((e as Error).message); }
+  };
+  const online = isOnline(c.tech_last_seen);
+  const first = (c.tech_name ?? '').split(' ')[0] || 'the technician';
+  const notOnPhone = c.status === 'sent';
+  const photos = c.attachments.filter((a) => a.kind === 'photo').sort((a, b) => TAG_ORDER.indexOf(a.tag ?? '') - TAG_ORDER.indexOf(b.tag ?? '') || a.taken_at.localeCompare(b.taken_at));
+  const signature = c.attachments.find((a) => a.kind === 'signature');
+
+  return (
+    <div className="panel detail">
+      <span className={`chip ${c.company_id}`}>{COMPANY[c.company_id]}</span>
+      <h2>{c.job_no} · {c.customer_name}</h2>
+      {c.status === 'cancelled' ? <p className="alert">Cancelled</p> : (
+        <div className="steps">{STEPS.map((s) => <div key={s} className={reached(c.status, s) ? 'on' : ''}>{STATUS_LABEL[s]}</div>)}</div>
+      )}
+
+      {notOnPhone && c.rag === 'red' && (
+        <p className="alert">This card has not reached {c.tech_name}'s phone. It was sent {ago(c.sent_at)} and the phone was last in touch {ago(c.tech_last_seen)}. Call {first} or reassign the job.</p>
+      )}
+      {notOnPhone && c.rag !== 'red' && <p className="alert amber">Sent. Waiting for {first}'s phone to confirm it has the card.</p>}
+      {!notOnPhone && c.rag === 'red' && <p className="alert">{c.reason}</p>}
+
+      <dl className="kv">
+        <dt>Technician</dt>
+        <dd>
+          <select aria-label="Technician" value={c.assigned_to ?? ''} disabled={c.status === 'cancelled'}
+            onChange={(e) => act(() => api('PATCH', `/api/cards/${c.id}`, { assignedTo: e.target.value || null }), 'Reassigned. The new phone will pick it up on its next sync.')}>
+            <option value="">Not assigned</option>
+            {techs.filter((t) => t.companies?.includes(c.company_id)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+          {c.assigned_to && <span className="mute small block"><span className={`dot ${online ? 'on' : 'off'}`} /> Phone {online ? 'online' : `last seen ${ago(c.tech_last_seen)}`}</span>}
+        </dd>
+        <dt>Site</dt><dd>{c.site_address || '–'}</dd>
+        <dt>Contact</dt><dd>{[c.contact_name, c.contact_phone].filter(Boolean).join(' · ') || '–'}</dd>
+        <dt>Due</dt><dd>{dayhm(c.due_at)}{c.priority !== 'normal' && <> · <b>{c.priority}</b></>}</dd>
+        <dt>Job</dt><dd className="pre">{c.description}</dd>
+      </dl>
+
+      <div className="actions">
+        {c.status === 'draft' && c.assigned_to && <button className="pri" onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Sent.')}>Send to {first}'s phone</button>}
+        {['sent', 'received', 'opened', 'started'].includes(c.status) && <button onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Resent. The phone gets a fresh copy on its next sync.')}>Resend to phone</button>}
+        {c.status !== 'cancelled' && c.status !== 'signed' && (
+          <button onClick={() => { const r = window.prompt('Reason for cancelling?'); if (r !== null) act(() => api('POST', `/api/cards/${c.id}/cancel`, { reason: r }), 'Cancelled.'); }}>Cancel job</button>
+        )}
+      </div>
+      {msg && <p className="mute" role="status">{msg}</p>}
+
+      {c.notes.length > 0 && (<><h3>Technician notes</h3><ul className="tl">{c.notes.map((n) => <li key={n.id}>{n.body}<small>{n.author} · {dayhm(n.written_at)}</small></li>)}</ul></>)}
+      {c.parts.length > 0 && (<><h3>Parts used</h3><div className="scroll"><table><thead><tr><th>Part</th><th>Qty</th><th>Added by</th></tr></thead>
+        <tbody>{c.parts.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.qty}{p.unit ? ` ${p.unit}` : ''}</td><td>{p.added_by_name}</td></tr>)}</tbody></table></div></>)}
+      {photos.length > 0 && (<><h3>Photos ({photos.length})</h3><div className="photos">{photos.map((p) => <Photo key={p.id} id={p.id} label={`${p.tag ?? 'Photo'} · ${dayhm(p.taken_at)}`} />)}</div></>)}
+      {signature && (<><h3>Signed by {c.signed_by_name}</h3><div className="photos"><Photo id={signature.id} label="Customer signature" /></div></>)}
+
+      <h3>Sync history</h3>
+      <ul className="tl">
+        {c.events.map((e) => {
+          const lag = new Date(e.server_time).getTime() - new Date(e.client_time).getTime();
+          const late = lag > 3 * 60000;
+          return (
+            <li key={e.id} className={late ? 'late' : ''}>
+              {e.summary}
+              <small>{dayhm(e.client_time)}</small>
+              {late && <small className="late">Reached the office at {hm(e.server_time)}, {dur(lag)} later (phone was offline)</small>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
