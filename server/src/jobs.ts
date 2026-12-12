@@ -71,6 +71,11 @@ export interface CardInput {
   assignedTo?: string | null;
   itemDescription?: string | null;
   itemSerial?: string | null;
+  itemMake?: string | null;
+  itemModel?: string | null;
+  itemAccessories?: string | null;
+  itemCondition?: string | null;
+  itemPassword?: string | null;
 }
 
 export async function createCard(q: Q, actor: Actor, input: CardInput, send: boolean): Promise<string> {
@@ -93,6 +98,14 @@ export async function createCard(q: Q, actor: Actor, input: CardInput, send: boo
   );
   const id = r.rows[0].id as string;
   await addEvent(q, { jobId: id, kind: 'created', summary: `Created by ${actor.name}`, actorId: actor.id });
+  if (input.kind === 'workshop') {
+    await q.query(
+      'UPDATE job_cards SET item_make = $2, item_model = $3, item_accessories = $4, item_condition = $5, item_password = $6 WHERE id = $1',
+      [id, input.itemMake ?? null, input.itemModel ?? null, input.itemAccessories ?? null, input.itemCondition ?? null, input.itemPassword ?? null],
+    );
+    const { bookIn } = await import('./workshop.js');
+    await bookIn(q, actor, id);
+  }
   if (send) await sendCard(q, actor, id);
   return id;
 }
@@ -126,6 +139,8 @@ const EDITABLE: Record<string, string> = {
   customerName: 'customer_name', siteId: 'site_id', siteAddress: 'site_address', contactName: 'contact_name', contactPhone: 'contact_phone',
   jobType: 'job_type', description: 'description', priority: 'priority', dueAt: 'due_at',
   itemDescription: 'item_description', itemSerial: 'item_serial', repairRoute: 'repair_route', repairVendor: 'repair_vendor',
+  itemMake: 'item_make', itemModel: 'item_model', itemAccessories: 'item_accessories', itemCondition: 'item_condition', itemPassword: 'item_password',
+  vendorRef: 'vendor_ref',
 };
 
 export async function updateCard(q: Q, actor: Actor, id: string, patch: Record<string, unknown>) {
@@ -179,8 +194,21 @@ export type Rag = 'red' | 'amber' | 'green' | 'grey';
 export const NOT_PICKED_UP_MINUTES = 15;
 
 /** Traffic light for the office list and dashboard. Pure, so it is easy to test and to tune with Rino. */
-export function ragFor(c: { status: Status; due_at: Date | null; sent_at: Date | null }, now = new Date()): { rag: Rag; reason: string } {
+export function ragFor(
+  c: { status: Status; due_at: Date | null; sent_at: Date | null; kind?: string; workshop_status?: string | null; ready_at?: Date | null; sent_out_at?: Date | null },
+  now = new Date(),
+): { rag: Rag; reason: string } {
   const min = (ms: number) => Math.round(ms / 60000);
+  const days = (d: Date) => Math.floor((now.getTime() - d.getTime()) / 86400000);
+  if (c.kind === 'workshop' && c.status !== 'cancelled' && c.status !== 'signed') {
+    if (c.due_at && c.due_at < now && rank(c.status) < rank('done')) return { rag: 'red', reason: `Overdue by ${min(now.getTime() - c.due_at.getTime())} min` };
+    if (c.workshop_status === 'ready') {
+      const d = c.ready_at ? days(c.ready_at) : 0;
+      return d >= 7 ? { rag: 'red', reason: `Ready for collection for ${d} days` } : { rag: 'amber', reason: 'Ready, waiting for the customer to collect' };
+    }
+    if (c.workshop_status === 'sent_out' && c.sent_out_at && days(c.sent_out_at) >= 14) return { rag: 'amber', reason: `At the repair shop for ${days(c.sent_out_at)} days` };
+    return { rag: 'green', reason: 'In the workshop' };
+  }
   if (c.status === 'draft') return { rag: 'grey', reason: 'Draft, not sent' };
   if (c.status === 'cancelled') return { rag: 'grey', reason: 'Cancelled' };
   if (c.status === 'signed') return { rag: 'green', reason: 'Signed off' };

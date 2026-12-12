@@ -11,6 +11,7 @@ import { hashPassword, verifyPassword } from './passwords.js';
 import { handleSync, saveAttachment } from './sync.js';
 import { registerOffice } from './office.js';
 import { registerSettings } from './settings.js';
+import { registerWorkshop } from './workshop.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -37,10 +38,15 @@ const CardCreate = z.object({
   assignedTo: z.string().uuid().nullish(),
   itemDescription: z.string().max(500).nullish(),
   itemSerial: z.string().max(100).nullish(),
+  itemMake: z.string().max(100).nullish(),
+  itemModel: z.string().max(100).nullish(),
+  itemAccessories: z.string().max(500).nullish(),
+  itemCondition: z.string().max(1000).nullish(),
+  itemPassword: z.string().max(200).nullish(),
   send: z.boolean().default(false),
 });
 const CardPatch = CardCreate.omit({ companyId: true, send: true, kind: true, customerId: true })
-  .extend({ repairRoute: z.enum(['inhouse', 'outsourced']).nullish(), repairVendor: z.string().max(200).nullish() })
+  .extend({ repairRoute: z.enum(['inhouse', 'outsourced']).nullish(), repairVendor: z.string().max(200).nullish(), vendorRef: z.string().max(100).nullish() })
   .partial();
 
 export async function buildApp(db: Db, cfg: Config) {
@@ -131,18 +137,20 @@ export async function buildApp(db: Db, cfg: Config) {
 
   // ---------- job cards (office) ----------
   app.get('/api/cards', { preHandler: office }, async (req) => {
-    const { companyId, status = 'open', q = '' } = req.query as { companyId?: string; status?: string; q?: string };
+    const { companyId, status = 'open', q = '', kind } = req.query as { companyId?: string; status?: string; q?: string; kind?: string };
     const r = await db.query(
       `SELECT c.id, c.job_no, c.company_id, c.kind, c.customer_name, c.site_address, c.job_type, c.priority, c.status, c.due_at,
-              c.sent_at, c.updated_at, c.assigned_to, u.name AS tech_name,
+              c.sent_at, c.updated_at, c.assigned_to, u.name AS tech_name, c.workshop_status, c.ready_at, c.sent_out_at, c.item_make, c.item_model,
+              c.item_description, c.repair_vendor, c.booked_in_at,
               (SELECT max(last_seen_at) FROM devices d WHERE d.user_id = c.assigned_to) AS tech_last_seen
        FROM job_cards c LEFT JOIN users u ON u.id = c.assigned_to
        WHERE ($1::text IS NULL OR c.company_id = $1)
          AND (CASE WHEN $2 = 'open' THEN c.status NOT IN ('signed', 'cancelled')
                    WHEN $2 = 'all' THEN true ELSE c.status = $2 END)
+         AND ($4::text IS NULL OR c.kind = $4)
          AND ($3 = '' OR lower(c.job_no || ' ' || c.customer_name || ' ' || c.description || ' ' || COALESCE(u.name, '')) LIKE '%' || lower($3) || '%')
        ORDER BY c.due_at NULLS LAST LIMIT 500`,
-      [companyId ?? null, status, q],
+      [companyId ?? null, status, q, kind ?? null],
     );
     const now = new Date();
     return r.rows.map((c) => ({ ...c, ...ragFor(c, now) }));
@@ -209,7 +217,8 @@ export async function buildApp(db: Db, cfg: Config) {
     const { companyId } = req.query as { companyId?: string };
     const cards = (
       await db.query(
-        `SELECT c.id, c.job_no, c.company_id, c.customer_name, c.status, c.due_at, c.sent_at, c.assigned_to, u.name AS tech_name
+        `SELECT c.id, c.job_no, c.company_id, c.customer_name, c.status, c.due_at, c.sent_at, c.assigned_to, u.name AS tech_name,
+                c.kind, c.workshop_status, c.ready_at, c.sent_out_at
          FROM job_cards c LEFT JOIN users u ON u.id = c.assigned_to
          WHERE c.status NOT IN ('draft', 'signed', 'cancelled') AND ($1::text IS NULL OR c.company_id = $1)`,
         [companyId ?? null],
@@ -231,6 +240,7 @@ export async function buildApp(db: Db, cfg: Config) {
 
   await registerOffice(app, db, office, auth('admin'));
   await registerSettings(app, db, anyone, auth('admin'));
+  await registerWorkshop(app, db, office);
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

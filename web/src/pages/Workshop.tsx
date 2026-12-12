@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../api';
+import type { CompanyFilter } from '../App';
+import { companyShort, dayhm, isoToLocal, localToIso } from '../format';
+import { usePoll } from '../usePoll';
+import type { CardRow } from './Jobs';
+
+export const WS_LABEL: Record<string, string> = {
+  booked_in: 'Booked in', diagnosing: 'Diagnosing', awaiting_parts: 'Waiting for parts', in_repair: 'In repair',
+  sent_out: 'Sent out for repair', back_from_vendor: 'Back from repair shop', ready: 'Ready for collection', collected: 'Collected',
+};
+const COLS: [string, string, string[]][] = [
+  ['in', 'Booked in', ['booked_in']],
+  ['repair', 'In repair', ['diagnosing', 'awaiting_parts', 'in_repair', 'back_from_vendor']],
+  ['out', 'At a repair shop', ['sent_out']],
+  ['ready', 'Ready for collection', ['ready']],
+];
+
+type Row = CardRow & { workshop_status: string; item_make: string | null; item_model: string | null; item_description: string | null; repair_vendor: string | null; booked_in_at: string | null };
+
+export function Workshop({ co }: { co: CompanyFilter }) {
+  const [q, setQ] = useState('');
+  const [booking, setBooking] = useState(false);
+  const params = new URLSearchParams({ kind: 'workshop', status: 'open', ...(co !== 'all' ? { companyId: co } : {}) });
+  const { data } = usePoll(() => api<Row[]>('GET', `/api/cards?${params}`), [co]);
+  const rows = (data ?? []).filter((c) => !q || `${c.job_no} ${c.customer_name} ${c.item_make ?? ''} ${c.item_model ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  const item = (c: Row) => [c.item_make, c.item_model].filter(Boolean).join(' ') || c.item_description || 'Item';
+
+  return (
+    <main className="pad workshop">
+      <div className="dhead">
+        <h1>Workshop</h1>
+        <div className="bar" style={{ margin: 0, flex: '1 1 400px' }}>
+          <input type="search" aria-label="Search or scan a label" placeholder="Search, or scan a label" value={q} autoFocus
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={async (e) => {
+              // A barcode scanner types the job number and presses Enter: jump straight to that job.
+              if (e.key !== 'Enter' || !q.trim()) return;
+              const found = await api<CardRow[]>('GET', `/api/cards?status=all&q=${encodeURIComponent(q.trim())}`);
+              const exact = found.find((c) => c.job_no.toLowerCase() === q.trim().toLowerCase());
+              if (exact) location.hash = `#/jobs/${exact.id}`;
+            }} />
+          <button className="pri" onClick={() => setBooking(true)}>Book in an item</button>
+        </div>
+      </div>
+      <div className="board">
+        {COLS.map(([k, title, sts]) => {
+          const list = rows.filter((c) => sts.includes(c.workshop_status));
+          return (
+            <section key={k} className="col">
+              <h2>{title}<span>{list.length}</span></h2>
+              {list.map((c) => (
+                <a key={c.id} href={`#/jobs/${c.id}`} className="dcard">
+                  <b>{c.job_no}</b> <span className={`chip ${c.company_id}`}>{companyShort(c.company_id)}</span><br />
+                  {c.customer_name}<br /><span className="mute small">{item(c)} · in {dayhm(c.booked_in_at)}</span>
+                  {sts.length > 1 || c.workshop_status === 'sent_out' ? <span className="small block">{WS_LABEL[c.workshop_status]}{c.repair_vendor && c.workshop_status === 'sent_out' ? `: ${c.repair_vendor}` : ''}</span> : null}
+                  {c.rag !== 'green' && <span className={`why ${c.rag}`}>{c.reason}</span>}
+                </a>
+              ))}
+              {!list.length && <p className="mute">Nothing here.</p>}
+            </section>
+          );
+        })}
+      </div>
+      {booking && <BookIn defaultCompany={co === 'all' ? 'lanlink' : co} onClose={() => setBooking(false)} onSaved={(id) => { location.hash = `#/label/${id}`; }} />}
+    </main>
+  );
+}
+
+interface Customer { id: string; name: string; contact_name: string | null; phone: string | null }
+
+function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; onClose: () => void; onSaved: (id: string) => void }) {
+  const dlg = useRef<HTMLDialogElement>(null);
+  const due = new Date(Date.now() + 3 * 86400000);
+  due.setHours(16, 0, 0, 0);
+  const [f, setF] = useState({
+    companyId: defaultCompany, customerName: '', customerId: null as string | null, contactName: '', contactPhone: '', itemDescription: '', itemMake: '',
+    itemModel: '', itemSerial: '', itemAccessories: '', itemCondition: '', itemPassword: '', description: '', dueAt: isoToLocal(due.toISOString()),
+  });
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  useEffect(() => { dlg.current?.showModal(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => { if (f.customerName.length >= 2) api<Customer[]>('GET', `/api/customers?companyId=${f.companyId}&q=${encodeURIComponent(f.customerName)}`).then(setCustomers); }, 250);
+    return () => clearTimeout(t);
+  }, [f.customerName, f.companyId]);
+  const pick = (name: string) => {
+    const c = customers.find((x) => x.name === name);
+    setF(c ? { ...f, customerName: c.name, customerId: c.id, contactName: c.contact_name ?? f.contactName, contactPhone: c.phone ?? f.contactPhone } : { ...f, customerName: name, customerId: null });
+  };
+  return (
+    <dialog ref={dlg} onClose={onClose} className="form">
+      <form onSubmit={async (e) => {
+        e.preventDefault(); setErr(''); setBusy(true);
+        try {
+          let customerId = f.customerId;
+          if (!customerId) customerId = (await api<{ id: string }>('POST', '/api/customers', { companyId: f.companyId, name: f.customerName.trim(), contactName: f.contactName || null, phone: f.contactPhone || null })).id;
+          const r = await api<{ id: string }>('POST', '/api/cards', {
+            companyId: f.companyId, kind: 'workshop', jobType: 'Workshop repair', customerId, customerName: f.customerName.trim(), contactName: f.contactName || null,
+            contactPhone: f.contactPhone || null, description: f.description.trim(), dueAt: localToIso(f.dueAt), itemDescription: f.itemDescription || null,
+            itemMake: f.itemMake || null, itemModel: f.itemModel || null, itemSerial: f.itemSerial || null, itemAccessories: f.itemAccessories || null,
+            itemCondition: f.itemCondition || null, itemPassword: f.itemPassword || null,
+          });
+          onSaved(r.id);
+        } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+      }}>
+        <h2>Book in an item</h2>
+        <div className="grid2">
+          <div><label htmlFor="bco">Company</label><select id="bco" value={f.companyId} onChange={set('companyId')}>
+            <option value="lanlink">LAN Link Networking</option><option value="goconnect">Go Connect Communications</option></select></div>
+          <div><label htmlFor="bcu">Customer</label><input id="bcu" list="bcus" autoComplete="off" value={f.customerName} onChange={(e) => pick(e.target.value)} required />
+            <datalist id="bcus">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist></div>
+          <div><label htmlFor="bcn">Brought in by</label><input id="bcn" value={f.contactName} onChange={set('contactName')} /></div>
+          <div><label htmlFor="bcp">Contact number</label><input id="bcp" inputMode="tel" value={f.contactPhone} onChange={set('contactPhone')} /></div>
+          <div><label htmlFor="bid">Item</label><input id="bid" placeholder="Laptop, router, NVR…" value={f.itemDescription} onChange={set('itemDescription')} required /></div>
+          <div><label htmlFor="bmk">Make</label><input id="bmk" value={f.itemMake} onChange={set('itemMake')} /></div>
+          <div><label htmlFor="bmd">Model</label><input id="bmd" value={f.itemModel} onChange={set('itemModel')} /></div>
+          <div><label htmlFor="bsn">Serial number</label><input id="bsn" value={f.itemSerial} onChange={set('itemSerial')} /></div>
+          <div><label htmlFor="bac">Accessories left with it</label><input id="bac" placeholder="Charger, bag" value={f.itemAccessories} onChange={set('itemAccessories')} /></div>
+          <div><label htmlFor="bpw">Password (if given)</label><input id="bpw" autoComplete="off" value={f.itemPassword} onChange={set('itemPassword')} /></div>
+          <div><label htmlFor="bdu">Promised by</label><input id="bdu" type="datetime-local" value={f.dueAt} onChange={set('dueAt')} /></div>
+        </div>
+        <label htmlFor="bcd">Condition when booked in</label><input id="bcd" placeholder="Scratches, cracked screen, missing screws…" value={f.itemCondition} onChange={set('itemCondition')} />
+        <label htmlFor="bds">Fault reported</label><textarea id="bds" rows={3} value={f.description} onChange={set('description')} required />
+        {err && <p className="err">{err}</p>}
+        <div className="actions"><button className="pri" disabled={busy}>Book in and print label</button><button type="button" onClick={() => dlg.current?.close()}>Cancel</button></div>
+      </form>
+    </dialog>
+  );
+}
