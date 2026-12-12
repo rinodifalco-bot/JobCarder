@@ -16,6 +16,7 @@ import { registerReports } from './reports.js';
 import { registerLists } from './lists.js';
 import { registerCosting } from './costing.js';
 import { registerBible } from './bible.js';
+import { registerBench } from './bench.js';
 import { registerAudit, writeAudit } from './audit.js';
 import { ALL_PERMISSIONS, effective, PERMISSIONS, PRESETS, type Guards, type Permission } from './perms.js';
 
@@ -152,7 +153,7 @@ export async function buildApp(db: Db, cfg: Config) {
 
   app.get('/api/users', { preHandler: office }, async () => {
     const r = await db.query(
-      `SELECT u.id, u.name, u.email, u.phone, u.role, u.active, u.title, u.permissions, u.labour_rate_id,
+      `SELECT u.id, u.name, u.email, u.phone, u.role, u.active, u.title, u.permissions, u.labour_rate_id, (u.pin_hash IS NOT NULL) AS has_pin,
          (SELECT array_agg(company_id ORDER BY company_id) FROM user_companies WHERE user_id = u.id) AS companies,
          (SELECT max(last_seen_at) FROM devices WHERE user_id = u.id) AS last_seen_at
        FROM users u ORDER BY u.active DESC, u.name`,
@@ -361,9 +362,10 @@ export async function buildApp(db: Db, cfg: Config) {
 
   app.get('/api/attachments/:id', { preHandler: anyone }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const a = (await db.query('SELECT a.*, c.assigned_to FROM attachments a JOIN job_cards c ON c.id = a.job_id WHERE a.id = $1', [id])).rows[0];
+    const a = (await db.query('SELECT a.*, c.assigned_to, c.kind AS card_kind FROM attachments a JOIN job_cards c ON c.id = a.job_id WHERE a.id = $1', [id])).rows[0];
     if (!a) return reply.status(404).send({ error: 'Not found' });
-    if (req.user.role === 'tech' && a.assigned_to !== req.user.id) return reply.status(403).send({ error: 'Not allowed' });
+    // Technicians see their own jobs' photos, and workshop photos (they share the bench).
+    if (req.user.role === 'tech' && a.assigned_to !== req.user.id && a.card_kind !== 'workshop') return reply.status(403).send({ error: 'Not allowed' });
     reply.header('cache-control', 'private, max-age=31536000, immutable').type(a.mime);
     return reply.send(fs.createReadStream(path.join(cfg.dataDir, a.path)));
   });
@@ -401,6 +403,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerLists(app, db, guards);
   await registerCosting(app, db, guards);
   await registerBible(app, db, guards);
+  await registerBench(app, db, guards);
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

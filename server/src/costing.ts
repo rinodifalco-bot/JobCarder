@@ -4,6 +4,7 @@ import { tx, type Db, type Q } from './db.js';
 import { addAuditRules } from './audit.js';
 import { addEvent, HttpError, lockCard } from './jobs.js';
 import type { Guards } from './perms.js';
+import { timeByPerson } from './bench.js';
 
 /**
  * Costing ("tally up") of a finished job: parts at a price, labour (hours x the grade's rate) and other charges,
@@ -65,7 +66,7 @@ export async function loadCosting(q: Q | Db, id: string) {
   return {
     card, parts, lines,
     totals: { parts: partsTotal, labour: labourTotal, other: otherTotal, subtotal, vat, total: money(subtotal + vat), vatRate: card.vat_rate },
-    hint: { phoneHours, techId: card.assigned_to },
+    hint: { phoneHours, techId: card.assigned_to, time: await timeByPerson(q, id) },
     unpriced: parts.filter((p) => p.unit_price === null).length,
   };
 }
