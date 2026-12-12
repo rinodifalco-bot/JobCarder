@@ -138,3 +138,15 @@ body.tv .top { display: none; }
 body.tv .dcard { font-size: 18px; }
 body.tv .col h2 span { font-size: 64px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.row2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 6px; }
+.row2 input:not([type=checkbox]), .row2 select { flex: 1 1 200px; width: auto; }
+.row2 .qty { flex: 0 0 90px; }
+.picker, .addnote { margin-top: 8px; }
+.row.nobar { grid-template-columns: minmax(0, 1fr) auto; padding-left: 14px; }
+ul.cards { list-style: none; padding: 0; margin: 6px 0 10px; display: grid; gap: 8px; }
+ul.cards li { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+form.sub { background: var(--bg); border-radius: 10px; padding: 12px; margin: 8px 0; }
+h4 { margin: 0; font-size: 16px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 12px; }
+@media (min-width: 1000px) { .split { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
+.nowrap { white-space: nowrap; }

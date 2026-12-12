@@ -35,7 +35,7 @@ export async function setup() {
     return users[key];
   }
 
-  async function call(who: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: unknown, headers: Record<string, string> = {}) {
+  async function call(who: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown, headers: Record<string, string> = {}) {
     const res = await app.inject({ method, url, payload: payload as any, headers: { authorization: `Bearer ${users[who].token}`, ...headers } });
     return { status: res.statusCode, body: res.body ? safeJson(res.body) : null };
   }

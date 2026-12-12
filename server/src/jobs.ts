@@ -59,6 +59,7 @@ export interface CardInput {
   companyId: string;
   kind?: 'onsite' | 'workshop';
   customerId?: string | null;
+  siteId?: string | null;
   customerName: string;
   siteAddress?: string | null;
   contactName?: string | null;
@@ -82,12 +83,12 @@ export async function createCard(q: Q, actor: Actor, input: CardInput, send: boo
   const jobNo = `${co.rows[0].job_prefix}-${co.rows[0].no}`;
   const r = await q.query(
     `INSERT INTO job_cards (company_id, job_no, kind, customer_id, customer_name, site_address, contact_name, contact_phone,
-       job_type, description, priority, due_at, assigned_to, item_description, item_serial, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+       job_type, description, priority, due_at, assigned_to, item_description, item_serial, created_by, site_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
     [
       input.companyId, jobNo, input.kind ?? 'onsite', input.customerId ?? null, input.customerName, input.siteAddress ?? null,
       input.contactName ?? null, input.contactPhone ?? null, input.jobType ?? null, input.description, input.priority ?? 'normal',
-      input.dueAt ?? null, input.assignedTo ?? null, input.itemDescription ?? null, input.itemSerial ?? null, actor.id,
+      input.dueAt ?? null, input.assignedTo ?? null, input.itemDescription ?? null, input.itemSerial ?? null, actor.id, input.siteId ?? null,
     ],
   );
   const id = r.rows[0].id as string;
@@ -122,7 +123,7 @@ export async function sendCard(q: Q, actor: Actor, id: string) {
 }
 
 const EDITABLE: Record<string, string> = {
-  customerName: 'customer_name', siteAddress: 'site_address', contactName: 'contact_name', contactPhone: 'contact_phone',
+  customerName: 'customer_name', siteId: 'site_id', siteAddress: 'site_address', contactName: 'contact_name', contactPhone: 'contact_phone',
   jobType: 'job_type', description: 'description', priority: 'priority', dueAt: 'due_at',
   itemDescription: 'item_description', itemSerial: 'item_serial', repairRoute: 'repair_route', repairVendor: 'repair_vendor',
 };
@@ -203,7 +204,7 @@ export async function cardForPhone(q: Q, id: string) {
   if (!c) return null;
   const [parts, notes, atts, co] = await Promise.all([
     q.query('SELECT id, name, part_code, qty::float AS qty, unit, added_at FROM job_parts WHERE job_id = $1 AND removed_at IS NULL ORDER BY added_at', [id]),
-    q.query('SELECT n.id, n.body, n.written_at, u.name AS author FROM job_notes n LEFT JOIN users u ON u.id = n.author_id WHERE job_id = $1 ORDER BY written_at', [id]),
+    q.query('SELECT n.id, n.body, n.written_at, n.internal, u.name AS author FROM job_notes n LEFT JOIN users u ON u.id = n.author_id WHERE job_id = $1 ORDER BY written_at', [id]),
     q.query('SELECT id, kind, tag, taken_at FROM attachments WHERE job_id = $1 ORDER BY taken_at', [id]),
     q.query('SELECT name, brand_color FROM companies WHERE id = $1', [c.company_id]),
   ]);
@@ -214,4 +215,37 @@ export async function cardForPhone(q: Q, id: string) {
     itemDescription: c.item_description, itemSerial: c.item_serial, signedByName: c.signed_by_name,
     parts: parts.rows, notes: notes.rows, attachments: atts.rows,
   };
+}
+
+// ---------- office additions to a card (they reach the phone like any other change) ----------
+
+async function touch(q: Q, card: any) {
+  await q.query('UPDATE job_cards SET version = version + 1, updated_at = now() WHERE id = $1', [card.id]);
+  if (card.status !== 'draft') await notify(q, card.id, [card.assigned_to]);
+}
+
+export async function addOfficeNote(q: Q, actor: Actor, id: string, body: string, internal: boolean) {
+  const card = await lockCard(q, id);
+  await q.query('INSERT INTO job_notes (job_id, body, author_id, written_at, internal) VALUES ($1,$2,$3,now(),$4)', [id, body, actor.id, internal]);
+  await addEvent(q, { jobId: id, kind: 'note', summary: `${internal ? 'Internal note' : 'Note'} from ${actor.name}`, actorId: actor.id, data: { text: body } });
+  await touch(q, card);
+}
+
+export async function addOfficeParts(q: Q, actor: Actor, id: string, items: { partId?: string | null; name: string; qty: number; unit?: string | null; partCode?: string | null }[]) {
+  const card = await lockCard(q, id);
+  for (const it of items) {
+    await q.query('INSERT INTO job_parts (job_id, part_id, name, part_code, qty, unit, added_by, added_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now())', [
+      id, it.partId ?? null, it.name, it.partCode ?? null, it.qty, it.unit ?? null, actor.id,
+    ]);
+  }
+  await addEvent(q, { jobId: id, kind: 'part', summary: `Parts added by ${actor.name}: ${items.map((i) => `${i.name} x${i.qty}`).join(', ')}`, actorId: actor.id });
+  await touch(q, card);
+}
+
+export async function removeOfficePart(q: Q, actor: Actor, id: string, partRowId: string) {
+  const card = await lockCard(q, id);
+  const r = await q.query('UPDATE job_parts SET removed_at = now() WHERE id = $1 AND job_id = $2 AND removed_at IS NULL RETURNING name', [partRowId, id]);
+  if (!r.rowCount) throw new HttpError(404, 'Part not found on this job card');
+  await addEvent(q, { jobId: id, kind: 'part_removed', summary: `Part removed by ${actor.name}: ${r.rows[0].name}`, actorId: actor.id });
+  await touch(q, card);
 }

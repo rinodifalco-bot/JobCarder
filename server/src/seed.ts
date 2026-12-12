@@ -40,7 +40,24 @@ if (process.argv.includes('--demo')) {
     ['lanlink', 'Karoo Freight (demo)', 'Unit 7, Montague Gardens'],
     ['goconnect', 'Vineyard Guesthouse (demo)', 'Helshoogte Rd, Stellenbosch'],
   ]) {
-    await db.query('INSERT INTO customers (company_id, name, address) VALUES ($1,$2,$3)', [co, name, addr]);
+    const c = await db.query('INSERT INTO customers (company_id, name, address) VALUES ($1,$2,$3) RETURNING id', [co, name, addr]);
+    await db.query(`INSERT INTO customer_sites (customer_id, name, address) VALUES ($1, 'Main site', $2)`, [c.rows[0].id, addr]);
+  }
+  const parts: [string, string, string, string, number][] = [
+    ['CAT6-UTP', 'Cat6 UTP cable (demo)', 'Cable', 'm', 9.5], ['KJ-CAT6', 'Cat6 keystone jack (demo)', 'Connectors', 'each', 38],
+    ['RJ45-6', 'RJ45 plug Cat6 (demo)', 'Connectors', 'each', 6], ['FP-1', 'Faceplate single (demo)', 'Faceplates', 'each', 25],
+    ['SB-1', 'Surface box (demo)', 'Faceplates', 'each', 22], ['PL-1M', 'Patch lead 1 m (demo)', 'Cable', 'each', 35],
+  ];
+  const ids: Record<string, string> = {};
+  for (const [code, name, cat, unit, price] of parts) {
+    const r = await db.query('INSERT INTO parts (code, name, category, unit, sell_price) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id', [code, name, cat, unit, price]);
+    if (r.rowCount) ids[code] = r.rows[0].id;
+  }
+  if (Object.keys(ids).length === parts.length) {
+    const k = await db.query(`INSERT INTO job_kits (name) VALUES ('Network point, Cat6 (demo)') RETURNING id`);
+    for (const [code, qty] of [['CAT6-UTP', 30], ['KJ-CAT6', 2], ['FP-1', 1], ['SB-1', 1], ['PL-1M', 1]] as const) {
+      await db.query('INSERT INTO job_kit_items (kit_id, part_id, qty) VALUES ($1,$2,$3)', [k.rows[0].id, ids[code], qty]);
+    }
   }
   console.log(`demo users use password: ${pw}`);
 }
