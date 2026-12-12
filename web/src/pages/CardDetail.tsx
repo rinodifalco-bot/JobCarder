@@ -5,6 +5,7 @@ import { ago, dayhm, dur, hm, isOnline, reached, STATUS_LABEL, STEPS } from '../
 import { usePoll } from '../usePoll';
 import { CardForm } from './CardForm';
 import { accLabel } from './Costing';
+import { Hit, type BibleHit } from './Bible';
 import { PartPicker } from '../components/PartPicker';
 import { WorkshopPanel, type WorkshopFields } from '../components/WorkshopPanel';
 
@@ -58,6 +59,9 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
   const [photoTag, setPhotoTag] = useState('');
   const [uploading, setUploading] = useState('');
   const L = useLists();
+  const [fixEdit, setFixEdit] = useState<{ found: string; fix: string } | null>(null);
+  const [similar, setSimilar] = useState<BibleHit[]>([]);
+  useEffect(() => { setSimilar([]); api<BibleHit[]>('GET', `/api/cards/${id}/similar`).then(setSimilar, () => {}); }, [id]);
   useEffect(() => { api<Tech[]>('GET', '/api/users').then((u) => setTechs(u.filter((x) => x.role === 'tech' && x.active))); }, []);
 
   if (error && !c) return <div className="panel"><p className="err">{error}</p></div>;
@@ -137,6 +141,31 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
         </form>
       )}
       {msg && <p className="mute" role="status">{msg}</p>}
+
+      {(c.kind === 'workshop' || c.fault_found || c.resolution || ['done', 'signed'].includes(c.status)) && (
+        <>
+          <h3>Diagnosis and fix</h3>
+          {fixEdit ? (
+            <form className="sub" onSubmit={(e) => { e.preventDefault(); act(() => api('PATCH', `/api/cards/${c.id}`, { faultFound: fixEdit.found.trim() || null, resolution: fixEdit.fix.trim() || null }).then(() => setFixEdit(null)), 'Saved to the workshop bible.'); }}>
+              <label htmlFor="ff">What was wrong</label><textarea id="ff" rows={2} value={fixEdit.found} onChange={(e) => setFixEdit({ ...fixEdit, found: e.target.value })} />
+              <label htmlFor="fx">What fixed it</label><textarea id="fx" rows={2} value={fixEdit.fix} onChange={(e) => setFixEdit({ ...fixEdit, fix: e.target.value })} />
+              <div className="actions"><button className="pri sm">Save</button><button type="button" className="sm" onClick={() => setFixEdit(null)}>Cancel</button></div>
+            </form>
+          ) : (
+            <>
+              <dl className="kv"><dt>What was wrong</dt><dd className="pre">{c.fault_found || <span className="mute">Not recorded</span>}</dd>
+                <dt>What fixed it</dt><dd className="pre">{c.resolution || <span className="mute">Not recorded</span>}</dd></dl>
+              {canEdit && <button className="sm" onClick={() => setFixEdit({ found: c.fault_found ?? '', fix: c.resolution ?? '' })}>{c.fault_found || c.resolution ? 'Edit' : 'Add diagnosis and fix'}</button>}
+            </>
+          )}
+        </>
+      )}
+      {similar.length > 0 && !['done', 'signed'].includes(c.status) && (
+        <details className="similar" open={c.kind === 'workshop'}>
+          <summary><b>Similar past faults ({similar.length})</b> <span className="small mute">from the workshop bible</span></summary>
+          {similar.map((h) => <Hit key={h.id} h={h} compact />)}
+        </details>
+      )}
 
       <h3>Notes</h3>
       {c.notes.length > 0 && <ul className="tl">{c.notes.map((n) => <li key={n.id}>{n.body}<small>{n.author} · {dayhm(n.written_at)}{n.internal ? ' · internal, not shown to the customer' : ''}</small></li>)}</ul>}

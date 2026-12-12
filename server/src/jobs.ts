@@ -146,6 +146,7 @@ const EDITABLE: Record<string, string> = {
   itemDescription: 'item_description', itemSerial: 'item_serial', repairRoute: 'repair_route', repairVendor: 'repair_vendor',
   itemMake: 'item_make', itemModel: 'item_model', itemAccessories: 'item_accessories', itemCondition: 'item_condition', itemPassword: 'item_password',
   vendorRef: 'vendor_ref', underWarranty: 'under_warranty', warrantyNotes: 'warranty_notes',
+  faultFound: 'fault_found', resolution: 'resolution',
 };
 
 export async function updateCard(q: Q, actor: Actor, id: string, patch: Record<string, unknown>) {
