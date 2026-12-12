@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, token } from '../api';
+import { api, lists, token } from '../api';
 import { usePoll } from '../usePoll';
 
 export interface Company {
@@ -30,7 +30,80 @@ export function Settings() {
           <button className="sm">Add</button>
         </form>
       </section>
+      <Rates />
+      <Lists />
     </main>
+  );
+}
+
+interface Rate { id: string; name: string; rate: number; active: boolean }
+
+/** Labour rates by grade, used when costing a job. A change only affects jobs costed afterwards. */
+function Rates() {
+  const { data, refresh } = usePoll(() => api<Rate[]>('GET', '/api/labour-rates'), [], 60000);
+  const [f, setF] = useState({ name: '', rate: '' });
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); refresh(); } catch (x) { setErr((x as Error).message); } };
+  return (
+    <section className="panel" style={{ marginTop: 16, maxWidth: 640 }}>
+      <h2>Labour rates</h2>
+      <p className="mute small">Rand per hour, excluding VAT. Set each person's usual grade on the Team page. Changing a rate doesn't alter jobs that were already costed.</p>
+      <ul className="cards">{(data ?? []).map((r) => (
+        <li key={r.id} className={`row2 ${r.active ? '' : 'mute'}`}>
+          <span>{r.name}{!r.active && ' (removed)'}</span>
+          <span className="nowrap">R <input className="money" aria-label={`Rate for ${r.name}`} inputMode="decimal" value={edits[r.id] ?? String(r.rate)} onChange={(e) => setEdits({ ...edits, [r.id]: e.target.value })} /> /h{' '}
+            {edits[r.id] !== undefined && edits[r.id] !== String(r.rate) && <button className="sm pri" onClick={() => run(async () => { await api('PATCH', `/api/labour-rates/${r.id}`, { rate: Number(edits[r.id]) }); setEdits({ ...edits, [r.id]: undefined as unknown as string }); })}>Save</button>}{' '}
+            <button className="sm" onClick={() => run(() => api('PATCH', `/api/labour-rates/${r.id}`, { active: !r.active }))}>{r.active ? 'Remove' : 'Restore'}</button></span>
+        </li>
+      ))}</ul>
+      <form className="row2" onSubmit={(e) => { e.preventDefault(); run(async () => { await api('POST', '/api/labour-rates', { name: f.name.trim(), rate: Number(f.rate) }); setF({ name: '', rate: '' }); }); }}>
+        <input aria-label="Grade name" placeholder="Grade, e.g. Apprentice" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+        <input aria-label="Rand per hour" className="money" placeholder="R / hour" inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} required />
+        <button className="sm">Add</button>
+      </form>
+      {err && <p className="err">{err}</p>}
+    </section>
+  );
+}
+
+interface ListItem { id: string; list: string; value: string; active: boolean }
+
+/** Every other dropdown in the app. Removed choices stay on old job cards. */
+function Lists() {
+  const { data, refresh } = usePoll(() => api<{ lists: Record<string, string>; items: ListItem[] }>('GET', '/api/lists/manage'), [], 60000);
+  const [adding, setAdding] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  const done = () => { refresh(); lists(true); };
+  return (
+    <section style={{ marginTop: 16 }}>
+      <h2>Dropdown lists</h2>
+      <p className="mute small">The choices offered in the forms. People can still type something that isn't in the list.</p>
+      {err && <p className="err">{err}</p>}
+      <div className="split even">
+        {Object.entries(data?.lists ?? {}).map(([key, title]) => {
+          const items = (data?.items ?? []).filter((i) => i.list === key);
+          return (
+            <div className="panel" key={key}>
+              <h3>{title}</h3>
+              <ul className="cards">{items.map((i) => (
+                <li key={i.id} className={`row2 ${i.active ? '' : 'mute'}`}><span>{i.value}{!i.active && ' (removed)'}</span>
+                  <button className="sm" aria-label={`${i.active ? 'Remove' : 'Restore'} ${i.value}`} onClick={async () => { await api('PATCH', `/api/lists/items/${i.id}`, { active: !i.active }); done(); }}>{i.active ? 'Remove' : 'Restore'}</button></li>
+              ))}</ul>
+              {!items.length && <p className="mute small">Nothing yet.</p>}
+              <form className="row2" onSubmit={async (e) => {
+                e.preventDefault(); setErr('');
+                const v = (adding[key] ?? '').trim(); if (!v) return;
+                try { await api('POST', `/api/lists/${key}`, { value: v }); setAdding({ ...adding, [key]: '' }); done(); } catch (x) { setErr((x as Error).message); }
+              }}>
+                <input aria-label={`Add to ${title}`} placeholder="Add a choice" value={adding[key] ?? ''} onChange={(e) => setAdding({ ...adding, [key]: e.target.value })} />
+                <button className="sm">Add</button>
+              </form>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

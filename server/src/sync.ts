@@ -229,7 +229,7 @@ export async function handleSync(db: Db, actor: Actor, body: unknown, ua?: strin
 export const AttachmentMetaSchema = z.object({
   jobId: z.string().uuid(),
   kind: z.enum(['photo', 'signature']),
-  tag: z.enum(['Before', 'During', 'After', 'Damage found']).optional(),
+  tag: z.enum(['Booked in', 'Before', 'During', 'After', 'Damage found']).optional(),
   takenAt: iso,
 });
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };

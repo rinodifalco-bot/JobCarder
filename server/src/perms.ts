@@ -49,4 +49,6 @@ export interface Guards {
   anyone: preHandlerHookHandler;
   office: preHandlerHookHandler;
   can: (perm: Permission) => preHandlerHookHandler;
+  /** Allowed if the person has any one of these. */
+  canAny: (...perms: Permission[]) => preHandlerHookHandler;
 }

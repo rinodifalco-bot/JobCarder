@@ -76,6 +76,8 @@ export interface CardInput {
   itemAccessories?: string | null;
   itemCondition?: string | null;
   itemPassword?: string | null;
+  underWarranty?: boolean | null;
+  warrantyNotes?: string | null;
 }
 
 export async function createCard(q: Q, actor: Actor, input: CardInput, send: boolean): Promise<string> {
@@ -98,6 +100,9 @@ export async function createCard(q: Q, actor: Actor, input: CardInput, send: boo
   );
   const id = r.rows[0].id as string;
   await addEvent(q, { jobId: id, kind: 'created', summary: `Created by ${actor.name}`, actorId: actor.id });
+  if (input.underWarranty != null || input.warrantyNotes) {
+    await q.query('UPDATE job_cards SET under_warranty = $2, warranty_notes = $3 WHERE id = $1', [id, input.underWarranty ?? null, input.warrantyNotes ?? null]);
+  }
   if (input.kind === 'workshop') {
     await q.query(
       'UPDATE job_cards SET item_make = $2, item_model = $3, item_accessories = $4, item_condition = $5, item_password = $6 WHERE id = $1',
@@ -140,7 +145,7 @@ const EDITABLE: Record<string, string> = {
   jobType: 'job_type', description: 'description', priority: 'priority', dueAt: 'due_at',
   itemDescription: 'item_description', itemSerial: 'item_serial', repairRoute: 'repair_route', repairVendor: 'repair_vendor',
   itemMake: 'item_make', itemModel: 'item_model', itemAccessories: 'item_accessories', itemCondition: 'item_condition', itemPassword: 'item_password',
-  vendorRef: 'vendor_ref',
+  vendorRef: 'vendor_ref', underWarranty: 'under_warranty', warrantyNotes: 'warranty_notes',
 };
 
 export async function updateCard(q: Q, actor: Actor, id: string, patch: Record<string, unknown>) {
@@ -240,7 +245,7 @@ export async function cardForPhone(q: Q, id: string) {
     id: c.id, version: c.version, jobNo: c.job_no, companyId: c.company_id, companyName: co.rows[0]?.name, brandColor: co.rows[0]?.brand_color,
     kind: c.kind, status: c.status, customerName: c.customer_name, siteAddress: c.site_address, contactName: c.contact_name,
     contactPhone: c.contact_phone, jobType: c.job_type, description: c.description, priority: c.priority, dueAt: c.due_at,
-    itemDescription: c.item_description, itemSerial: c.item_serial, signedByName: c.signed_by_name,
+    itemDescription: c.item_description, itemSerial: c.item_serial, signedByName: c.signed_by_name, underWarranty: c.under_warranty,
     parts: parts.rows, notes: notes.rows, attachments: atts.rows,
   };
 }
@@ -262,9 +267,12 @@ export async function addOfficeNote(q: Q, actor: Actor, id: string, body: string
 export async function addOfficeParts(q: Q, actor: Actor, id: string, items: { partId?: string | null; name: string; qty: number; unit?: string | null; partCode?: string | null }[]) {
   const card = await lockCard(q, id);
   for (const it of items) {
-    await q.query('INSERT INTO job_parts (job_id, part_id, name, part_code, qty, unit, added_by, added_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now())', [
-      id, it.partId ?? null, it.name, it.partCode ?? null, it.qty, it.unit ?? null, actor.id,
-    ]);
+    // The catalogue price at the time is kept on the job, so a later price change doesn't alter it.
+    await q.query(
+      `INSERT INTO job_parts (job_id, part_id, name, part_code, qty, unit, added_by, added_at, unit_price)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,now(), (SELECT sell_price FROM parts WHERE id = $2))`,
+      [id, it.partId ?? null, it.name, it.partCode ?? null, it.qty, it.unit ?? null, actor.id],
+    );
   }
   await addEvent(q, { jobId: id, kind: 'part', summary: `Parts added by ${actor.name}: ${items.map((i) => `${i.name} x${i.qty}`).join(', ')}`, actorId: actor.id });
   await touch(q, card);

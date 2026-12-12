@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { api, can, imageUrl, type Me } from '../api';
+import { api, can, imageUrl, uploadPhoto, type Me } from '../api';
+import { useLists, warrantyText } from '../components/Pick';
 import { ago, dayhm, dur, hm, isOnline, reached, STATUS_LABEL, STEPS } from '../format';
 import { usePoll } from '../usePoll';
 import { CardForm } from './CardForm';
+import { accLabel } from './Costing';
 import { PartPicker } from '../components/PartPicker';
 import { WorkshopPanel, type WorkshopFields } from '../components/WorkshopPanel';
 
@@ -11,7 +13,7 @@ interface Detail extends WorkshopFields {
   contact_name: string | null; contact_phone: string | null; job_type: string | null; description: string; priority: string;
   due_at: string | null; sent_at: string | null; assigned_to: string | null; tech_name: string | null; tech_last_seen: string | null;
   signed_by_name: string | null; customer_id: string | null; site_id: string | null; created_by_name: string | null; rag: string; reason: string; accounting_status: string;
-  deleted_at: string | null; deleted_by_name: string | null;
+  deleted_at: string | null; deleted_by_name: string | null; costed_at: string | null;
   events: { id: number; kind: string; summary: string; client_time: string; server_time: string; actor: string | null }[];
   parts: { id: string; name: string; qty: number; unit: string | null; added_by_name: string | null }[];
   notes: { id: string; body: string; written_at: string; author: string | null; internal: boolean }[];
@@ -20,7 +22,7 @@ interface Detail extends WorkshopFields {
 interface Tech { id: string; name: string; role: string; active: boolean; companies: string[] | null }
 
 const COMPANY: Record<string, string> = { lanlink: 'LAN Link Networking', goconnect: 'Go Connect Communications' };
-const TAG_ORDER = ['Before', 'During', 'After', 'Damage found'];
+const TAG_ORDER = ['Booked in', 'Before', 'During', 'After', 'Damage found'];
 
 function Photo({ id, label }: { id: string; label: string }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -51,6 +53,11 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState('');
   const [internal, setInternal] = useState(true);
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState('');
+  const [photoTag, setPhotoTag] = useState('');
+  const [uploading, setUploading] = useState('');
+  const L = useLists();
   useEffect(() => { api<Tech[]>('GET', '/api/users').then((u) => setTechs(u.filter((x) => x.role === 'tech' && x.active))); }, []);
 
   if (error && !c) return <div className="panel"><p className="err">{error}</p></div>;
@@ -102,20 +109,33 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
         <dt>Contact</dt><dd>{[c.contact_name, c.contact_phone].filter(Boolean).join(' · ') || '–'}</dd>
         <dt>Due</dt><dd>{dayhm(c.due_at)}{c.priority !== 'normal' && <> · <b>{c.priority}</b></>}</dd>
         <dt>Job</dt><dd className="pre">{c.description}</dd>
+        {c.kind !== 'workshop' && (c.under_warranty !== null || c.warranty_notes) && <><dt>Warranty</dt><dd>{warrantyText(c.under_warranty)}{c.warranty_notes && ` · ${c.warranty_notes}`}</dd></>}
       </dl>
 
       <div className="actions">
         {canEdit && c.status !== 'signed' && <button onClick={() => setEditing(true)}>Edit</button>}
         <a className="btn" href={`#/print/${c.id}`}>Print</a>
+        {!deleted && c.status !== 'cancelled' && (can('costing.edit') || can('accounts.capture') || c.accounting_status !== 'none') && (
+          <a className="btn" href={`#/costing/${c.id}`}>Costing{c.accounting_status !== 'none' ? `: ${accLabel(c.accounting_status, c.costed_at)}` : ''}</a>
+        )}
         {live && can('cards.send') && c.status === 'draft' && c.assigned_to && <button className="pri" onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Sent.')}>Send to {first}'s phone</button>}
         {live && can('cards.send') && ['sent', 'received', 'opened', 'started'].includes(c.status) && <button onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Resent. The phone gets a fresh copy on its next sync.')}>Resend to phone</button>}
         {live && can('cards.cancel') && c.status !== 'signed' && (
-          <button onClick={() => { const r = window.prompt('Reason for cancelling?'); if (r !== null) act(() => api('POST', `/api/cards/${c.id}/cancel`, { reason: r }), 'Cancelled.'); }}>Cancel job</button>
+          <button onClick={() => { setReason(''); setCancelling(true); }}>Cancel job</button>
         )}
         {!deleted && can('cards.delete') && (
           <button className="danger" onClick={() => { const r = window.prompt(`Delete ${c.job_no}? It disappears from all lists and from the phone, and the audit log records it. An admin can restore it. Reason:`); if (r !== null) act(() => api('DELETE', `/api/cards/${c.id}`, { reason: r }), 'Deleted.'); }}>Delete</button>
         )}
       </div>
+      {cancelling && (
+        <form className="sub" onSubmit={(e) => { e.preventDefault(); act(() => api('POST', `/api/cards/${c.id}/cancel`, { reason }).then(() => setCancelling(false)), 'Cancelled.'); }}>
+          <h4>Cancel {c.job_no}</h4>
+          <label htmlFor="cr">Reason</label>
+          <input id="cr" list="crl" autoComplete="off" value={reason} onChange={(e) => setReason(e.target.value)} required placeholder="Choose or type a reason" />
+          <datalist id="crl">{(L.cancel_reason ?? []).map((r) => <option key={r} value={r} />)}</datalist>
+          <div className="actions"><button className="pri sm">Cancel the job</button><button type="button" className="sm" onClick={() => setCancelling(false)}>Keep it</button></div>
+        </form>
+      )}
       {msg && <p className="mute" role="status">{msg}</p>}
 
       <h3>Notes</h3>
@@ -134,7 +154,24 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
         <tbody>{c.parts.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.qty}{p.unit ? ` ${p.unit}` : ''}</td><td>{p.added_by_name}</td>
           <td>{canEdit && <button className="sm" aria-label={`Remove ${p.name}`} onClick={() => act(() => api('DELETE', `/api/cards/${c.id}/parts/${p.id}`), 'Part removed.')}>Remove</button>}</td></tr>)}</tbody></table></div>)}
       {canEdit && <PartPicker onAdd={(body) => act(() => api('POST', `/api/cards/${c.id}/parts`, body), 'Parts added.')} />}
-      {photos.length > 0 && (<><h3>Photos ({photos.length})</h3><div className="photos">{photos.map((p) => <Photo key={p.id} id={p.id} label={`${p.tag ?? 'Photo'} · ${dayhm(p.taken_at)}`} />)}</div></>)}
+      {(photos.length > 0 || canEdit) && <h3>Photos ({photos.length})</h3>}
+      {photos.length > 0 && <div className="photos">{photos.map((p) => <Photo key={p.id} id={p.id} label={`${p.tag ?? 'Photo'} · ${dayhm(p.taken_at)}`} />)}</div>}
+      {canEdit && (
+        <div className="photoPick">
+          <select aria-label="Photo type" value={photoTag || (c.kind === 'workshop' ? 'Booked in' : 'Before')} onChange={(e) => setPhotoTag(e.target.value)} style={{ width: 'auto' }}>
+            {TAG_ORDER.map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <label className="btn" htmlFor="addph">Add photos</label>
+          <input id="addph" type="file" accept="image/*" capture="environment" multiple hidden onChange={async (e) => {
+            const files = Array.from(e.target.files ?? []); e.target.value = '';
+            const tag = photoTag || (c.kind === 'workshop' ? 'Booked in' : 'Before');
+            let bad = 0;
+            for (let i = 0; i < files.length; i++) { setUploading(`Uploading ${i + 1} of ${files.length}…`); await uploadPhoto(c.id, files[i], tag).catch(() => { bad++; }); }
+            setUploading(''); setMsg(bad ? `${bad} photo(s) failed to upload. Try again.` : `${files.length} photo(s) added.`); refresh();
+          }} />
+          {uploading && <span className="mute small" role="status">{uploading}</span>}
+        </div>
+      )}
       {signature && (<><h3>Signed by {c.signed_by_name}</h3><div className="photos"><Photo id={signature.id} label="Customer signature" /></div></>)}
 
       {editing && <CardForm defaultCompany={c.company_id} edit={c} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); refresh(); onChanged(); setMsg('Saved. The phone gets the change on its next sync.'); }} />}

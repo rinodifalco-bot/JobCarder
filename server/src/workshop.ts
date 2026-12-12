@@ -92,7 +92,7 @@ export function zplLabel(o: { jobNo: string; customer: string; item: string; dat
 }
 
 export async function registerWorkshop(app: FastifyInstance, db: Db, { office, can }: Guards) {
-  app.post('/api/cards/:id/workshop', { preHandler: can('workshop.manage')}, async (req) => {
+  app.post('/api/cards/:id/workshop', { preHandler: can('workshop.manage') }, async (req) => {
     const { id } = req.params as { id: string };
     const b = WorkshopChange.parse(req.body);
     await tx(db, (q) => changeWorkshopStatus(q, req.user, id, b));

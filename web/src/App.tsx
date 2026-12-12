@@ -12,6 +12,8 @@ import { Workshop } from './pages/Workshop';
 import { Label } from './pages/Label';
 import { Reports } from './pages/Reports';
 import { Audit } from './pages/Audit';
+import { Costing } from './pages/Costing';
+import { Accounts } from './pages/Accounts';
 
 export type CompanyFilter = 'all' | 'lanlink' | 'goconnect';
 
@@ -54,7 +56,7 @@ export function App() {
   if (section === 'print' && id) return <Print id={id} />;
   if (section === 'label' && id) return <Label id={id} />;
   const all: (false | [string, string])[] = [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['customers', 'Customers'], ['parts', 'Parts'], ['dashboard', 'Dashboard'],
-    can('reports.view') && ['reports', 'Reports'], ['team', 'Team'], can('settings.manage') && ['settings', 'Settings'], can('audit.view') && ['audit', 'Audit log']];
+    can('reports.view') && ['reports', 'Reports'], (can('costing.edit') || can('accounts.capture')) && ['accounts', 'Accounts'], ['team', 'Team'], can('settings.manage') && ['settings', 'Settings'], can('audit.view') && ['audit', 'Audit log']];
   const nav = all.filter((x): x is [string, string] => !!x);
   return (
     <>
@@ -72,7 +74,7 @@ export function App() {
           <button className="link" onClick={() => { token.clear(); setMe(null); }}>Sign out</button>
         </nav>
       </header>
-      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : <Jobs co={co} selected={id ?? null} me={me} />}
+      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : section === 'costing' && id ? <Costing id={id} /> : section === 'accounts' ? <Accounts co={co} /> : <Jobs co={co} selected={id ?? null} me={me} />}
     </>
   );
 }
