@@ -58,6 +58,7 @@ const RULES: Record<string, Rule> = {
   'POST /api/cards': { ...T.card, action: 'card.create', summary: 'Created job card' },
   'PATCH /api/cards/:id': { ...T.card, idParam: 'id', action: 'card.edit', summary: 'Edited job card' },
   'POST /api/cards/:id/send': { ...T.card, idParam: 'id', action: 'card.send', summary: 'Sent job card to technician' },
+  'POST /api/cards/:id/done': { ...T.card, idParam: 'id', action: 'card.done', summary: 'Marked job done in the office' },
   'POST /api/cards/:id/cancel': { ...T.card, idParam: 'id', action: 'card.cancel', summary: 'Cancelled job card' },
   'DELETE /api/cards/:id': { ...T.card, idParam: 'id', action: 'card.delete', summary: 'Deleted job card' },
   'POST /api/cards/:id/restore': { ...T.card, idParam: 'id', action: 'card.restore', summary: 'Restored deleted job card' },

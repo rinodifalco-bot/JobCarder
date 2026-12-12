@@ -113,3 +113,29 @@ describe('costing a finished job', () => {
     assert.ok(!uncosted.some((c: any) => c.id === done)); // being costed, not "uncosted"
   });
 });
+
+describe('finishing a job in the office', () => {
+  test('the office can mark an on-site job done without the phone, then cost it and send it to accounts', async () => {
+    const id = (await h.call('office', 'POST', '/api/cards', { companyId: 'lanlink', customerName: 'Bayside Dental', description: '1 point', assignedTo: h.users.sipho.id, send: true })).body.id;
+    const phone = new FakePhone(h.call, 'sipho');
+    await phone.syncAll();
+    assert.equal((await h.call('sipho', 'POST', `/api/cards/${id}/done`, {})).status, 403);
+    assert.equal((await h.call('office', 'POST', `/api/cards/${id}/done`, { note: 'Sipho phoned it in' })).status, 200);
+    const c = (await h.call('office', 'GET', `/api/cards/${id}`)).body;
+    assert.equal(c.status, 'done');
+    assert.equal(c.accounting_status, 'ready');
+    assert.match((await h.call('office', 'POST', `/api/cards/${id}/done`, {})).body.error, /already done/);
+    // The phone hears about it and a late "done" from the phone is harmless.
+    await phone.syncAll();
+    phone.queue(id, { kind: 'done' }, ago(0));
+    await phone.sync();
+    assert.equal((await h.call('office', 'GET', `/api/cards/${id}`)).body.status, 'done');
+    await h.call('office', 'PUT', `/api/cards/${id}/costing`, { lines: [{ kind: 'other', description: 'Call-out', qty: 1, unitPrice: 450 }] });
+    assert.equal((await h.call('office', 'POST', `/api/cards/${id}/costing/send`)).status, 200);
+    const audit = (await h.call('admin', 'GET', '/api/audit?action=card.done')).body;
+    assert.ok(JSON.stringify(audit).includes('Sipho phoned it in'));
+    // Workshop items use "Ready for collection" instead.
+    const ws = (await h.call('office', 'POST', '/api/cards', { companyId: 'lanlink', kind: 'workshop', customerName: 'X', description: 'y', itemDescription: 'Router' })).body.id;
+    assert.match((await h.call('office', 'POST', `/api/cards/${ws}/done`, {})).body.error, /Ready for collection/);
+  });
+});
