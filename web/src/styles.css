@@ -189,3 +189,21 @@ input[type=color] { padding: 4px; height: 44px; }
   .sheet { max-width: none; }
   section { break-inside: avoid; }
 }
+.board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 900px) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.board .col h2 { border-color: var(--line); font-size: 18px; }
+.board .col h2 span { font-size: 28px; }
+.ws { background: var(--bg); border-radius: 10px; padding: 12px; margin: 10px 0; }
+.wsstatus { margin: 0 0 4px; font-size: 17px; }
+.labelpage { padding: 16px; }
+.labelpage .bar { align-items: center; }
+.label { display: flex; gap: 2mm; align-items: center; padding: 2mm; background: #fff; color: #000; border: 1px dashed #8a949d; overflow: hidden; font-family: Inter, Arial, sans-serif; }
+.label .lt { display: flex; flex-direction: column; min-width: 0; font-size: 2.6mm; line-height: 1.2; }
+.label .lt b { font-family: 'Inter Tight', Arial, sans-serif; line-height: 1; }
+.label .lt span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.label .cu { font-weight: 600; }
+@media print {
+  .labelpage { padding: 0; }
+  .label { border: 0; }
+  body:has(.labelpage) { background: #fff; }
+}

@@ -4,8 +4,9 @@ import { ago, dayhm, dur, hm, isOnline, reached, STATUS_LABEL, STEPS } from '../
 import { usePoll } from '../usePoll';
 import { CardForm } from './CardForm';
 import { PartPicker } from '../components/PartPicker';
+import { WorkshopPanel, type WorkshopFields } from '../components/WorkshopPanel';
 
-interface Detail {
+interface Detail extends WorkshopFields {
   id: string; job_no: string; company_id: string; kind: string; status: string; customer_name: string; site_address: string | null;
   contact_name: string | null; contact_phone: string | null; job_type: string | null; description: string; priority: string;
   due_at: string | null; sent_at: string | null; assigned_to: string | null; tech_name: string | null; tech_last_seen: string | null;
@@ -78,6 +79,7 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
       {notOnPhone && c.rag !== 'red' && <p className="alert amber">Sent. Waiting for {first}'s phone to confirm it has the card.</p>}
       {!notOnPhone && c.rag === 'red' && <p className="alert">{c.reason}</p>}
 
+      {c.kind === 'workshop' && <WorkshopPanel c={c} act={act} />}
       <dl className="kv">
         <dt>Technician</dt>
         <dd>

@@ -5,7 +5,7 @@ import type { Db } from './db.js';
 import { HttpError } from './jobs.js';
 
 const opt = (max = 500) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
-const COLS = 'id, name, job_prefix, next_job_no, brand_color, address, phone, email, website, vat_number, reg_number, card_terms, (logo IS NOT NULL) AS has_logo';
+const COLS = 'id, name, job_prefix, next_job_no, brand_color, address, phone, email, website, vat_number, reg_number, card_terms, label_width_mm, label_height_mm, (logo IS NOT NULL) AS has_logo';
 
 export async function registerSettings(app: FastifyInstance, db: Db, anyone: preHandlerHookHandler, admin: preHandlerHookHandler) {
   app.get('/api/companies', { preHandler: anyone }, async () => (await db.query(`SELECT ${COLS} FROM companies ORDER BY name`)).rows);
@@ -16,6 +16,7 @@ export async function registerSettings(app: FastifyInstance, db: Db, anyone: pre
       .object({
         name: z.string().trim().min(1).max(200), address: opt(), phone: opt(50), email: opt(200), website: opt(200), vatNumber: opt(50),
         regNumber: opt(50), cardTerms: opt(5000), brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/), nextJobNo: z.number().int().min(1).max(99_999_999),
+        labelWidthMm: z.number().int().min(20).max(150), labelHeightMm: z.number().int().min(10).max(150),
       })
       .partial()
       .parse(req.body);
@@ -30,7 +31,7 @@ export async function registerSettings(app: FastifyInstance, db: Db, anyone: pre
     }
     const map: Record<string, string> = {
       name: 'name', address: 'address', phone: 'phone', email: 'email', website: 'website', vatNumber: 'vat_number', regNumber: 'reg_number',
-      cardTerms: 'card_terms', brandColor: 'brand_color', nextJobNo: 'next_job_no',
+      cardTerms: 'card_terms', brandColor: 'brand_color', nextJobNo: 'next_job_no', labelWidthMm: 'label_width_mm', labelHeightMm: 'label_height_mm',
     };
     const sets: string[] = [];
     const vals: unknown[] = [];

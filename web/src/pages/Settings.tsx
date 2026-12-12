@@ -4,7 +4,7 @@ import { usePoll } from '../usePoll';
 
 export interface Company {
   id: string; name: string; job_prefix: string; next_job_no: number; brand_color: string; address: string | null; phone: string | null;
-  email: string | null; website: string | null; vat_number: string | null; reg_number: string | null; card_terms: string | null; has_logo: boolean;
+  email: string | null; website: string | null; vat_number: string | null; reg_number: string | null; card_terms: string | null; has_logo: boolean; label_width_mm: number; label_height_mm: number;
 }
 interface JobType { id: number; name: string; active: boolean }
 
@@ -37,7 +37,7 @@ export function Settings() {
 function CompanyForm({ c, onSaved }: { c: Company; onSaved: () => void }) {
   const [f, setF] = useState({
     name: c.name, address: c.address ?? '', phone: c.phone ?? '', email: c.email ?? '', website: c.website ?? '', vatNumber: c.vat_number ?? '',
-    regNumber: c.reg_number ?? '', cardTerms: c.card_terms ?? '', brandColor: c.brand_color, nextJobNo: String(c.next_job_no),
+    regNumber: c.reg_number ?? '', cardTerms: c.card_terms ?? '', brandColor: c.brand_color, nextJobNo: String(c.next_job_no), labelWidthMm: String(c.label_width_mm), labelHeightMm: String(c.label_height_mm),
   });
   const [msg, setMsg] = useState('');
   const [logoV, setLogoV] = useState(0);
@@ -47,8 +47,8 @@ function CompanyForm({ c, onSaved }: { c: Company; onSaved: () => void }) {
     <form className="panel" onSubmit={async (e) => {
       e.preventDefault(); setMsg('');
       try {
-        const { nextJobNo, ...rest } = f;
-        await api('PATCH', `/api/companies/${c.id}`, { ...rest, ...(Number(nextJobNo) !== c.next_job_no ? { nextJobNo: Number(nextJobNo) } : {}) });
+        const { nextJobNo, labelWidthMm, labelHeightMm, ...rest } = f;
+        await api('PATCH', `/api/companies/${c.id}`, { ...rest, labelWidthMm: Number(labelWidthMm), labelHeightMm: Number(labelHeightMm), ...(Number(nextJobNo) !== c.next_job_no ? { nextJobNo: Number(nextJobNo) } : {}) });
         setMsg('Saved.'); onSaved();
       } catch (x) { setMsg((x as Error).message); }
     }}>
@@ -73,6 +73,8 @@ function CompanyForm({ c, onSaved }: { c: Company; onSaved: () => void }) {
         <div><label htmlFor={id('r')}>Registration number</label><input id={id('r')} value={f.regNumber} onChange={set('regNumber')} /></div>
         <div><label htmlFor={id('j')}>Next job number ({c.job_prefix}-…)</label><input id={id('j')} type="number" min="1" value={f.nextJobNo} onChange={set('nextJobNo')} />
           <span className="mute small">Set this to carry on from your Odyssey numbers.</span></div>
+        <div><label htmlFor={id('lw')}>Workshop label width (mm)</label><input id={id('lw')} type="number" min="20" max="150" value={f.labelWidthMm} onChange={set('labelWidthMm')} /></div>
+        <div><label htmlFor={id('lh')}>Workshop label height (mm)</label><input id={id('lh')} type="number" min="10" max="150" value={f.labelHeightMm} onChange={set('labelHeightMm')} /></div>
       </div>
       <label htmlFor={id('a')}>Address</label><textarea id={id('a')} rows={2} value={f.address} onChange={set('address')} />
       <label htmlFor={id('t')}>Terms printed on the job card</label><textarea id={id('t')} rows={3} value={f.cardTerms} onChange={set('cardTerms')} />
