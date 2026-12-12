@@ -5,7 +5,7 @@ import { usePoll } from '../usePoll';
 
 interface User {
   id: string; name: string; email: string; phone: string | null; role: 'admin' | 'office' | 'tech'; title: string | null; active: boolean;
-  companies: string[] | null; last_seen_at: string | null; permissions: string[]; custom: boolean;
+  companies: string[] | null; last_seen_at: string | null; permissions: string[]; custom: boolean; labour_rate_id: string | null;
 }
 interface PermInfo { permissions: Record<string, string>; presets: { name: string; role: 'admin' | 'office'; permissions: string[] }[]; roleDefaults: { office: string[] } }
 
@@ -13,9 +13,9 @@ const ROLE: Record<string, string> = { admin: 'Administrator', office: 'Office',
 
 type Form = {
   id?: string; name: string; email: string; phone: string; role: 'admin' | 'office' | 'tech'; title: string; password: string;
-  lanlink: boolean; goconnect: boolean; permissions: string[]; active?: boolean;
+  lanlink: boolean; goconnect: boolean; permissions: string[]; active?: boolean; labourRateId: string;
 };
-const blank: Form = { name: '', email: '', phone: '', role: 'tech', title: '', password: '', lanlink: true, goconnect: false, permissions: [] };
+const blank: Form = { name: '', email: '', phone: '', role: 'tech', title: '', password: '', lanlink: true, goconnect: false, permissions: [], labourRateId: '' };
 
 export function Team({ me }: { me: Me }) {
   const { data, refresh } = usePoll(() => api<User[]>('GET', '/api/users'), [], 30000);
@@ -23,13 +23,14 @@ export function Team({ me }: { me: Me }) {
   const [f, setF] = useState<Form | null>(null);
   const [msg, setMsg] = useState('');
   const manage = can('users.manage');
-  useEffect(() => { api<PermInfo>('GET', '/api/permissions').then(setInfo); }, []);
+  const [rates, setRates] = useState<{ id: string; name: string; rate: number; active: boolean }[]>([]);
+  useEffect(() => { api<PermInfo>('GET', '/api/permissions').then(setInfo); api('GET', '/api/labour-rates').then(setRates); }, []);
 
   const open = (u?: User) => {
     setMsg('');
     if (!u) return setF({ ...blank, permissions: info?.roleDefaults.office ?? [] });
     setF({ id: u.id, name: u.name, email: u.email, phone: u.phone ?? '', role: u.role, title: u.title ?? '', password: '',
-      lanlink: !!u.companies?.includes('lanlink'), goconnect: !!u.companies?.includes('goconnect'), permissions: u.permissions, active: u.active });
+      lanlink: !!u.companies?.includes('lanlink'), goconnect: !!u.companies?.includes('goconnect'), permissions: u.permissions, active: u.active, labourRateId: u.labour_rate_id ?? '' });
   };
 
   const save = async (e: React.FormEvent) => {
@@ -37,7 +38,7 @@ export function Team({ me }: { me: Me }) {
     if (!f) return;
     setMsg('');
     const companies = [f.lanlink && 'lanlink', f.goconnect && 'goconnect'].filter(Boolean);
-    const body: Record<string, unknown> = { name: f.name, email: f.email, phone: f.phone || null, role: f.role, title: f.title || null, companies,
+    const body: Record<string, unknown> = { name: f.name, email: f.email, phone: f.phone || null, role: f.role, title: f.title || null, companies, labourRateId: f.labourRateId || null,
       ...(f.role === 'office' ? { permissions: f.permissions } : {}) };
     try {
       if (f.id) {
@@ -63,7 +64,7 @@ export function Team({ me }: { me: Me }) {
         <tbody>{(data ?? []).map((u) => (
           <tr key={u.id} className={u.active ? '' : 'mute'}>
             <td>{u.name}{!u.active && ' (disabled)'}<br /><span className="mute small">{u.email}</span></td>
-            <td>{ROLE[u.role]}{u.title && <><br /><span className="mute small">{u.title}</span></>}</td>
+            <td>{ROLE[u.role]}{(u.title || u.labour_rate_id) && <><br /><span className="mute small">{[u.title, rates.find((r) => r.id === u.labour_rate_id)?.name].filter(Boolean).join(' · ')}</span></>}</td>
             <td>{(u.companies ?? []).map(companyShort).join(', ')}</td>
             <td className="small">{u.role === 'admin' ? 'Everything' : u.role === 'tech' ? 'Phone app' : `${u.permissions.length} of ${Object.keys(info?.permissions ?? {}).length} things${u.custom ? '' : ' (office default)'}`}</td>
             <td>{u.role === 'tech' ? ago(u.last_seen_at) : ''}</td>
@@ -88,6 +89,8 @@ export function Team({ me }: { me: Me }) {
             <div><label htmlFor="ut">Job title</label><input id="ut" placeholder="e.g. Capturer, Accounts" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></div>
             <div><label htmlFor="upw">{f.id ? 'New password (leave empty to keep)' : 'Starting password'}</label>
               <input id="upw" type="text" minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required={!f.id} /></div>
+            <div><label htmlFor="ugr">Labour grade (for costing)</label><select id="ugr" value={f.labourRateId} onChange={(e) => setF({ ...f, labourRateId: e.target.value })}>
+              <option value="">None</option>{rates.filter((r) => r.active || r.id === f.labourRateId).map((r) => <option key={r.id} value={r.id}>{r.name} (R {r.rate}/h)</option>)}</select></div>
             <div><span className="lbl">Works for</span>
               <label className="check"><input type="checkbox" checked={f.lanlink} onChange={(e) => setF({ ...f, lanlink: e.target.checked })} /> LAN Link</label>
               <label className="check"><input type="checkbox" checked={f.goconnect} onChange={(e) => setF({ ...f, goconnect: e.target.checked })} /> Go Connect</label></div>

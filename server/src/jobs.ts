@@ -267,9 +267,12 @@ export async function addOfficeNote(q: Q, actor: Actor, id: string, body: string
 export async function addOfficeParts(q: Q, actor: Actor, id: string, items: { partId?: string | null; name: string; qty: number; unit?: string | null; partCode?: string | null }[]) {
   const card = await lockCard(q, id);
   for (const it of items) {
-    await q.query('INSERT INTO job_parts (job_id, part_id, name, part_code, qty, unit, added_by, added_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now())', [
-      id, it.partId ?? null, it.name, it.partCode ?? null, it.qty, it.unit ?? null, actor.id,
-    ]);
+    // The catalogue price at the time is kept on the job, so a later price change doesn't alter it.
+    await q.query(
+      `INSERT INTO job_parts (job_id, part_id, name, part_code, qty, unit, added_by, added_at, unit_price)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,now(), (SELECT sell_price FROM parts WHERE id = $2))`,
+      [id, it.partId ?? null, it.name, it.partCode ?? null, it.qty, it.unit ?? null, actor.id],
+    );
   }
   await addEvent(q, { jobId: id, kind: 'part', summary: `Parts added by ${actor.name}: ${items.map((i) => `${i.name} x${i.qty}`).join(', ')}`, actorId: actor.id });
   await touch(q, card);

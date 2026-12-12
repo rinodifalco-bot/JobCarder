@@ -4,6 +4,7 @@ import { useLists, warrantyText } from '../components/Pick';
 import { ago, dayhm, dur, hm, isOnline, reached, STATUS_LABEL, STEPS } from '../format';
 import { usePoll } from '../usePoll';
 import { CardForm } from './CardForm';
+import { accLabel } from './Costing';
 import { PartPicker } from '../components/PartPicker';
 import { WorkshopPanel, type WorkshopFields } from '../components/WorkshopPanel';
 
@@ -12,7 +13,7 @@ interface Detail extends WorkshopFields {
   contact_name: string | null; contact_phone: string | null; job_type: string | null; description: string; priority: string;
   due_at: string | null; sent_at: string | null; assigned_to: string | null; tech_name: string | null; tech_last_seen: string | null;
   signed_by_name: string | null; customer_id: string | null; site_id: string | null; created_by_name: string | null; rag: string; reason: string; accounting_status: string;
-  deleted_at: string | null; deleted_by_name: string | null;
+  deleted_at: string | null; deleted_by_name: string | null; costed_at: string | null;
   events: { id: number; kind: string; summary: string; client_time: string; server_time: string; actor: string | null }[];
   parts: { id: string; name: string; qty: number; unit: string | null; added_by_name: string | null }[];
   notes: { id: string; body: string; written_at: string; author: string | null; internal: boolean }[];
@@ -114,6 +115,9 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
       <div className="actions">
         {canEdit && c.status !== 'signed' && <button onClick={() => setEditing(true)}>Edit</button>}
         <a className="btn" href={`#/print/${c.id}`}>Print</a>
+        {!deleted && c.status !== 'cancelled' && (can('costing.edit') || can('accounts.capture') || c.accounting_status !== 'none') && (
+          <a className="btn" href={`#/costing/${c.id}`}>Costing{c.accounting_status !== 'none' ? `: ${accLabel(c.accounting_status, c.costed_at)}` : ''}</a>
+        )}
         {live && can('cards.send') && c.status === 'draft' && c.assigned_to && <button className="pri" onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Sent.')}>Send to {first}'s phone</button>}
         {live && can('cards.send') && ['sent', 'received', 'opened', 'started'].includes(c.status) && <button onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Resent. The phone gets a fresh copy on its next sync.')}>Resend to phone</button>}
         {live && can('cards.cancel') && c.status !== 'signed' && (
