@@ -16,7 +16,16 @@ export async function setup() {
   const name = `jobcarder_t_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   const admin = new pg.Client({ connectionString: `${BASE}/postgres` });
   await admin.connect();
-  await admin.query(`CREATE DATABASE ${name}`);
+  // Test files run in parallel; CREATE DATABASE fails if another one is copying template1 at the same moment.
+  for (let i = 0; ; i++) {
+    try {
+      await admin.query(`CREATE DATABASE ${name}`);
+      break;
+    } catch (err: any) {
+      if (i >= 10 || err?.code !== '55006') throw err;
+      await new Promise((r) => setTimeout(r, 100 + Math.random() * 300));
+    }
+  }
   await admin.end();
   const db: Db = createPool(`${BASE}/${name}`);
   await runMigrations(db);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, can } from '../api';
 import type { CompanyFilter } from '../App';
 import { companyShort, dayhm, STATUS_LABEL } from '../format';
 import { usePoll } from '../usePoll';
@@ -22,7 +22,7 @@ export function Customers({ co, selected }: { co: CompanyFilter; selected: strin
     <main className="jobs">
       <section className="listcol">
         <div className="bar">
-          <button className="pri" onClick={() => setAdding(true)}>New customer</button>
+          {can('customers.edit') && <button className="pri" onClick={() => setAdding(true)}>New customer</button>}
           <input type="search" aria-label="Search customers" placeholder="Search customers" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="list" role="list">
@@ -97,37 +97,37 @@ function CustomerDetail({ id, onChanged }: { id: string; onChanged: () => void }
         {c.notes && <><dt>Notes</dt><dd className="pre">{c.notes}</dd></>}
       </dl>
       <div className="actions">
-        <button className="pri" onClick={() => setNewJob(true)}>New job card</button>
-        <button onClick={() => setEditing(true)}>Edit</button>
-        <button onClick={async () => { await api('PATCH', `/api/customers/${c.id}`, { active: !c.active }); done(); }}>{c.active ? 'Mark inactive' : 'Make active'}</button>
+        {can('cards.create') && <button className="pri" onClick={() => setNewJob(true)}>New job card</button>}
+        {can('customers.edit') && <button onClick={() => setEditing(true)}>Edit</button>}
+        {can('customers.edit') && <button onClick={async () => { await api('PATCH', `/api/customers/${c.id}`, { active: !c.active }); done(); }}>{c.active ? 'Mark inactive' : 'Make active'}</button>}
       </div>
 
       <h3>Sites</h3>
       <ul className="cards">{c.sites.map((s) => (
         <li key={s.id} className={s.active ? '' : 'mute'}><b>{s.name}</b>{!s.active && ' (removed)'}<br />{s.address}<br />
           <span className="mute small">{[s.contact_name, s.contact_phone].filter(Boolean).join(' · ')}{s.notes ? ` · ${s.notes}` : ''}</span>
-          <div className="actions"><button className="sm" onClick={() => setSite(s)}>Edit</button>
-            <button className="sm" onClick={async () => { await api('PATCH', `/api/sites/${s.id}`, { active: !s.active }); done(); }}>{s.active ? 'Remove' : 'Restore'}</button></div></li>
+          {can('customers.edit') && <div className="actions"><button className="sm" onClick={() => setSite(s)}>Edit</button>
+            <button className="sm" onClick={async () => { await api('PATCH', `/api/sites/${s.id}`, { active: !s.active }); done(); }}>{s.active ? 'Remove' : 'Restore'}</button></div>}</li>
       ))}</ul>
       {site ? <SubForm title={site.id ? 'Edit site' : 'Add a site'} fields={[['name', 'Site name', true], ['address', 'Address'], ['contact_name', 'Contact on site'], ['contact_phone', 'Contact number'], ['notes', 'Access notes']]}
         value={site} onCancel={() => setSite(null)} onSave={async (v) => {
           const body = { name: v.name, address: v.address, contactName: v.contact_name, contactPhone: v.contact_phone, notes: v.notes };
           if (site.id) await api('PATCH', `/api/sites/${site.id}`, body); else await api('POST', `/api/customers/${c.id}/sites`, body);
           setSite(null); done();
-        }} /> : <button className="sm" onClick={() => setSite({})}>Add a site</button>}
+        }} /> : can('customers.edit') && <button className="sm" onClick={() => setSite({})}>Add a site</button>}
 
       <h3>Contacts</h3>
       <ul className="cards">{c.contacts.map((p) => (
         <li key={p.id} className={p.active ? '' : 'mute'}><b>{p.name}</b>{p.role ? ` · ${p.role}` : ''}<br /><span className="small">{[p.phone, p.email].filter(Boolean).join(' · ')}</span>
-          <div className="actions"><button className="sm" onClick={() => setContact(p)}>Edit</button>
-            <button className="sm" onClick={async () => { await api('PATCH', `/api/contacts/${p.id}`, { active: !p.active }); done(); }}>{p.active ? 'Remove' : 'Restore'}</button></div></li>
+          {can('customers.edit') && <div className="actions"><button className="sm" onClick={() => setContact(p)}>Edit</button>
+            <button className="sm" onClick={async () => { await api('PATCH', `/api/contacts/${p.id}`, { active: !p.active }); done(); }}>{p.active ? 'Remove' : 'Restore'}</button></div>}</li>
       ))}</ul>
       {contact ? <SubForm title={contact.id ? 'Edit contact' : 'Add a contact'} fields={[['name', 'Name', true], ['role', 'Role (e.g. Accounts)'], ['phone', 'Phone'], ['email', 'Email']]}
         value={contact} onCancel={() => setContact(null)} onSave={async (v) => {
           const body = { name: v.name, role: v.role, phone: v.phone, email: v.email };
           if (contact.id) await api('PATCH', `/api/contacts/${contact.id}`, body); else await api('POST', `/api/customers/${c.id}/contacts`, body);
           setContact(null); done();
-        }} /> : <button className="sm" onClick={() => setContact({})}>Add a contact</button>}
+        }} /> : can('customers.edit') && <button className="sm" onClick={() => setContact({})}>Add a contact</button>}
 
       <h3>Job history</h3>
       {c.jobs.length ? <div className="scroll"><table><thead><tr><th>Job</th><th>Type</th><th>Technician</th><th>Status</th><th>Created</th></tr></thead>

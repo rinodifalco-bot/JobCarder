@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, imageUrl, type Me } from '../api';
+import { api, can, imageUrl, type Me } from '../api';
 import { ago, dayhm, dur, hm, isOnline, reached, STATUS_LABEL, STEPS } from '../format';
 import { usePoll } from '../usePoll';
 import { CardForm } from './CardForm';
@@ -11,6 +11,7 @@ interface Detail extends WorkshopFields {
   contact_name: string | null; contact_phone: string | null; job_type: string | null; description: string; priority: string;
   due_at: string | null; sent_at: string | null; assigned_to: string | null; tech_name: string | null; tech_last_seen: string | null;
   signed_by_name: string | null; customer_id: string | null; site_id: string | null; created_by_name: string | null; rag: string; reason: string; accounting_status: string;
+  deleted_at: string | null; deleted_by_name: string | null;
   events: { id: number; kind: string; summary: string; client_time: string; server_time: string; actor: string | null }[];
   parts: { id: string; name: string; qty: number; unit: string | null; added_by_name: string | null }[];
   notes: { id: string; body: string; written_at: string; author: string | null; internal: boolean }[];
@@ -64,11 +65,18 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
   const notOnPhone = c.status === 'sent';
   const photos = c.attachments.filter((a) => a.kind === 'photo').sort((a, b) => TAG_ORDER.indexOf(a.tag ?? '') - TAG_ORDER.indexOf(b.tag ?? '') || a.taken_at.localeCompare(b.taken_at));
   const signature = c.attachments.find((a) => a.kind === 'signature');
+  const deleted = !!c.deleted_at;
+  const live = !deleted && c.status !== 'cancelled';
+  const canEdit = live && can('cards.edit');
 
   return (
     <div className="panel detail">
       <span className={`chip ${c.company_id}`}>{COMPANY[c.company_id]}</span>
       <h2>{c.job_no} · {c.customer_name}</h2>
+      {deleted && (
+        <p className="alert">Deleted by {c.deleted_by_name ?? 'someone'} {ago(c.deleted_at)}. It is hidden from all lists and phones.
+          {can('cards.delete') && <> <button className="sm" onClick={() => act(() => api('POST', `/api/cards/${c.id}/restore`, {}), 'Restored.')}>Restore</button></>}</p>
+      )}
       {c.status === 'cancelled' ? <p className="alert">Cancelled</p> : (
         <div className="steps">{STEPS.map((s) => <div key={s} className={reached(c.status, s) ? 'on' : ''}>{STATUS_LABEL[s]}</div>)}</div>
       )}
@@ -83,7 +91,7 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
       <dl className="kv">
         <dt>Technician</dt>
         <dd>
-          <select aria-label="Technician" value={c.assigned_to ?? ''} disabled={c.status === 'cancelled'}
+          <select aria-label="Technician" value={c.assigned_to ?? ''} disabled={!canEdit}
             onChange={(e) => act(() => api('PATCH', `/api/cards/${c.id}`, { assignedTo: e.target.value || null }), 'Reassigned. The new phone will pick it up on its next sync.')}>
             <option value="">Not assigned</option>
             {techs.filter((t) => t.companies?.includes(c.company_id)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -97,19 +105,22 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
       </dl>
 
       <div className="actions">
-        {c.status !== 'cancelled' && c.status !== 'signed' && <button onClick={() => setEditing(true)}>Edit</button>}
+        {canEdit && c.status !== 'signed' && <button onClick={() => setEditing(true)}>Edit</button>}
         <a className="btn" href={`#/print/${c.id}`}>Print</a>
-        {c.status === 'draft' && c.assigned_to && <button className="pri" onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Sent.')}>Send to {first}'s phone</button>}
-        {['sent', 'received', 'opened', 'started'].includes(c.status) && <button onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Resent. The phone gets a fresh copy on its next sync.')}>Resend to phone</button>}
-        {c.status !== 'cancelled' && c.status !== 'signed' && (
+        {live && can('cards.send') && c.status === 'draft' && c.assigned_to && <button className="pri" onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Sent.')}>Send to {first}'s phone</button>}
+        {live && can('cards.send') && ['sent', 'received', 'opened', 'started'].includes(c.status) && <button onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Resent. The phone gets a fresh copy on its next sync.')}>Resend to phone</button>}
+        {live && can('cards.cancel') && c.status !== 'signed' && (
           <button onClick={() => { const r = window.prompt('Reason for cancelling?'); if (r !== null) act(() => api('POST', `/api/cards/${c.id}/cancel`, { reason: r }), 'Cancelled.'); }}>Cancel job</button>
+        )}
+        {!deleted && can('cards.delete') && (
+          <button className="danger" onClick={() => { const r = window.prompt(`Delete ${c.job_no}? It disappears from all lists and from the phone, and the audit log records it. An admin can restore it. Reason:`); if (r !== null) act(() => api('DELETE', `/api/cards/${c.id}`, { reason: r }), 'Deleted.'); }}>Delete</button>
         )}
       </div>
       {msg && <p className="mute" role="status">{msg}</p>}
 
       <h3>Notes</h3>
       {c.notes.length > 0 && <ul className="tl">{c.notes.map((n) => <li key={n.id}>{n.body}<small>{n.author} · {dayhm(n.written_at)}{n.internal ? ' · internal, not shown to the customer' : ''}</small></li>)}</ul>}
-      {c.status !== 'cancelled' && (
+      {canEdit && (
         <form className="addnote" onSubmit={(e) => { e.preventDefault(); if (note.trim()) act(() => api('POST', `/api/cards/${c.id}/notes`, { body: note.trim(), internal }).then(() => setNote('')), 'Note added.'); }}>
           <textarea aria-label="Add a note" placeholder="Add a note for the technician or the file" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="row2">
@@ -121,8 +132,8 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
       <h3>Parts</h3>
       {c.parts.length > 0 && (<div className="scroll"><table><thead><tr><th>Part</th><th>Qty</th><th>Added by</th><th /></tr></thead>
         <tbody>{c.parts.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.qty}{p.unit ? ` ${p.unit}` : ''}</td><td>{p.added_by_name}</td>
-          <td>{c.status !== 'cancelled' && <button className="sm" aria-label={`Remove ${p.name}`} onClick={() => act(() => api('DELETE', `/api/cards/${c.id}/parts/${p.id}`), 'Part removed.')}>Remove</button>}</td></tr>)}</tbody></table></div>)}
-      {c.status !== 'cancelled' && <PartPicker onAdd={(body) => act(() => api('POST', `/api/cards/${c.id}/parts`, body), 'Parts added.')} />}
+          <td>{canEdit && <button className="sm" aria-label={`Remove ${p.name}`} onClick={() => act(() => api('DELETE', `/api/cards/${c.id}/parts/${p.id}`), 'Part removed.')}>Remove</button>}</td></tr>)}</tbody></table></div>)}
+      {canEdit && <PartPicker onAdd={(body) => act(() => api('POST', `/api/cards/${c.id}/parts`, body), 'Parts added.')} />}
       {photos.length > 0 && (<><h3>Photos ({photos.length})</h3><div className="photos">{photos.map((p) => <Photo key={p.id} id={p.id} label={`${p.tag ?? 'Photo'} · ${dayhm(p.taken_at)}`} />)}</div></>)}
       {signature && (<><h3>Signed by {c.signed_by_name}</h3><div className="photos"><Photo id={signature.id} label="Customer signature" /></div></>)}
 

@@ -1,6 +1,11 @@
 const KEY = 'jobcarder.token';
 
-export interface Me { id: string; name: string; email: string; role: 'admin' | 'office' | 'tech'; companies: string[] }
+export interface Me { id: string; name: string; email: string; role: 'admin' | 'office' | 'tech'; title?: string | null; companies: string[]; permissions: string[] }
+
+let current: Me | null = null;
+export function setCurrentMe(me: Me | null) { current = me; }
+/** May the signed-in person do this? The server checks too; this only hides buttons they can't use. */
+export function can(perm: string) { return !!current?.permissions?.includes(perm); }
 
 export const token = {
   get: () => localStorage.getItem(KEY),
