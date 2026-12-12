@@ -96,6 +96,7 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
 
       <div className="actions">
         {c.status !== 'cancelled' && c.status !== 'signed' && <button onClick={() => setEditing(true)}>Edit</button>}
+        <a className="btn" href={`#/print/${c.id}`}>Print</a>
         {c.status === 'draft' && c.assigned_to && <button className="pri" onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Sent.')}>Send to {first}'s phone</button>}
         {['sent', 'received', 'opened', 'started'].includes(c.status) && <button onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Resent. The phone gets a fresh copy on its next sync.')}>Resend to phone</button>}
         {c.status !== 'cancelled' && c.status !== 'signed' && (
