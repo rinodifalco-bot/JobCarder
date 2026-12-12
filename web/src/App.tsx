@@ -6,6 +6,8 @@ import { Dashboard } from './pages/Dashboard';
 import { Team } from './pages/Team';
 import { Customers } from './pages/Customers';
 import { Parts } from './pages/Parts';
+import { Settings } from './pages/Settings';
+import { Print } from './pages/Print';
 
 export type CompanyFilter = 'all' | 'lanlink' | 'goconnect';
 
@@ -44,7 +46,9 @@ export function App() {
   }
 
   const [section, id] = hash.split('/').filter(Boolean);
-  const nav: [string, string][] = [['jobs', 'Job cards'], ['customers', 'Customers'], ['parts', 'Parts'], ['dashboard', 'Dashboard'], ['team', 'Team']];
+  if (section === 'print' && id) return <Print id={id} />;
+  const nav: [string, string][] = [['jobs', 'Job cards'], ['customers', 'Customers'], ['parts', 'Parts'], ['dashboard', 'Dashboard'], ['team', 'Team'],
+    ...(me.role === 'admin' ? [['settings', 'Settings'] as [string, string]] : [])];
   return (
     <>
       <header className="top">
@@ -61,7 +65,7 @@ export function App() {
           <button className="link" onClick={() => { token.clear(); setMe(null); }}>Sign out</button>
         </nav>
       </header>
-      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : <Jobs co={co} selected={id ?? null} me={me} />}
+      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'settings' && me.role === 'admin' ? <Settings /> : <Jobs co={co} selected={id ?? null} me={me} />}
     </>
   );
 }

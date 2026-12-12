@@ -10,6 +10,7 @@ import { cancelCard, createCard, HttpError, ragFor, sendCard, updateCard, type A
 import { hashPassword, verifyPassword } from './passwords.js';
 import { handleSync, saveAttachment } from './sync.js';
 import { registerOffice } from './office.js';
+import { registerSettings } from './settings.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -95,7 +96,6 @@ export async function buildApp(db: Db, cfg: Config) {
   });
 
   // ---------- reference data ----------
-  app.get('/api/companies', { preHandler: anyone }, async () => (await db.query('SELECT id, name, job_prefix, brand_color FROM companies ORDER BY name')).rows);
 
   app.get('/api/users', { preHandler: office }, async () => {
     const r = await db.query(
@@ -230,6 +230,7 @@ export async function buildApp(db: Db, cfg: Config) {
   });
 
   await registerOffice(app, db, office, auth('admin'));
+  await registerSettings(app, db, anyone, auth('admin'));
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

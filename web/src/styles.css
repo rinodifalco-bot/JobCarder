@@ -150,3 +150,42 @@ h4 { margin: 0; font-size: 16px; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 12px; }
 @media (min-width: 1000px) { .split { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
 .nowrap { white-space: nowrap; }
+a.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); font-weight: 600; text-decoration: none; }
+.split.even { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1000px) { .split.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.logo { display: flex; gap: 12px; align-items: center; margin: 10px 0; }
+.logo img { max-height: 60px; max-width: 220px; background: #fff; padding: 4px; border-radius: 6px; }
+.filebtn { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; color: var(--ink); margin: 0; background: var(--bg); }
+.filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+input[type=color] { padding: 4px; height: 44px; }
+
+/* printable job card */
+.printwrap { background: #d5dbe0; min-height: 100%; padding: 16px; color-scheme: light; color: #0d0f11; }
+.printwrap .bar { max-width: 210mm; margin: 0 auto 12px; align-items: center; }
+.sheet { background: #fff; color: #0d0f11; max-width: 210mm; margin: 0 auto; padding: 14mm; font-size: 13px; line-height: 1.45; }
+.sheet h1 { font-size: 24px; }
+.sheet h3 { font-size: 12px; text-transform: none; color: var(--brand); margin: 14px 0 4px; border-bottom: 2px solid var(--brand); padding-bottom: 2px; }
+.sheet p { margin: 4px 0; }
+.sheet .small { font-size: 11px; color: #4d5760; }
+.sheet .sh { display: flex; justify-content: space-between; gap: 16px; border-bottom: 4px solid var(--brand); padding-bottom: 10px; }
+.sheet .lg { max-height: 56px; max-width: 240px; }
+.sheet .no { text-align: right; display: flex; flex-direction: column; }
+.sheet .no b { font: 700 24px 'Inter Tight', sans-serif; color: var(--brand); }
+.sheet .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.sheet table { font-size: 12px; }
+.sheet td, .sheet th { border-color: #c3cbd2; padding: 4px 6px; }
+.pgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pgrid img { width: 100%; aspect-ratio: 4/3; object-fit: cover; }
+.pgrid figure { margin: 0; }
+.pgrid figcaption { font-size: 10px; color: #4d5760; }
+.signoff .sg { max-height: 70px; }
+.signoff .blank { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 16px; margin-top: 30px; }
+.signoff .blank span { border-top: 1px solid #0d0f11; padding-top: 2px; font-size: 11px; }
+.terms { margin-top: 16px; border-top: 1px solid #c3cbd2; padding-top: 6px; white-space: pre-wrap; }
+@media print {
+  @page { size: A4; margin: 0; }
+  .noprint { display: none !important; }
+  .printwrap { padding: 0; background: #fff; }
+  .sheet { max-width: none; }
+  section { break-inside: avoid; }
+}
