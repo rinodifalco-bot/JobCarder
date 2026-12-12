@@ -12,6 +12,7 @@ import { handleSync, saveAttachment } from './sync.js';
 import { registerOffice } from './office.js';
 import { registerSettings } from './settings.js';
 import { registerWorkshop } from './workshop.js';
+import { registerReports } from './reports.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -241,6 +242,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerOffice(app, db, office, auth('admin'));
   await registerSettings(app, db, anyone, auth('admin'));
   await registerWorkshop(app, db, office);
+  await registerReports(app, db, office);
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));
