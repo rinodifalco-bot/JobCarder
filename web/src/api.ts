@@ -33,14 +33,14 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
 }
 
 /** Image URL with auth: images are fetched as blobs because <img> can't send a bearer token. */
-export async function imageUrl(id: string): Promise<string> {
-  const res = await fetch(`/api/attachments/${id}`, { headers: { authorization: `Bearer ${token.get()}` } });
+export async function imageUrl(id: string, authToken = token.get()): Promise<string> {
+  const res = await fetch(`/api/attachments/${id}`, { headers: { authorization: `Bearer ${authToken}` } });
   if (!res.ok) throw new ApiError(res.status, 'Image not available');
   return URL.createObjectURL(await res.blob());
 }
 
 /** Shrink a photo to at most 1600 px on its long side (phone photos are 4-12 MB) and upload it to a job card. */
-export async function uploadPhoto(jobId: string, file: File, tag: string): Promise<void> {
+export async function uploadPhoto(jobId: string, file: File, tag: string, authToken = token.get()): Promise<void> {
   let blob: Blob = file;
   try {
     const bmp = await createImageBitmap(file);
@@ -54,7 +54,7 @@ export async function uploadPhoto(jobId: string, file: File, tag: string): Promi
   const res = await fetch(`/api/sync/attachments/${crypto.randomUUID()}`, {
     method: 'PUT',
     headers: {
-      authorization: `Bearer ${token.get()}`, 'content-type': blob.type || 'image/jpeg', 'x-job-id': jobId, 'x-kind': 'photo',
+      authorization: `Bearer ${authToken}`, 'content-type': blob.type || 'image/jpeg', 'x-job-id': jobId, 'x-kind': 'photo',
       'x-tag': encodeURIComponent(tag), 'x-taken-at': new Date().toISOString(),
     },
     body: blob,

@@ -17,7 +17,7 @@ interface Data {
   };
   parts: PartRow[]; lines: LineRow[];
   totals: { parts: number; labour: number; other: number; subtotal: number; vat: number; total: number; vatRate: number };
-  hint: { phoneHours: number | null; techId: string | null };
+  hint: { phoneHours: number | null; techId: string | null; time?: { user_id: string; name: string; labour_rate_id: string | null; hours: number; running: boolean }[] };
 }
 
 export const rand = (n: number) => `R ${n.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -59,7 +59,19 @@ export function Costing({ id }: { id: string }) {
 
   // A first labour line from the phone's times, so the office only has to check it.
   useEffect(() => {
-    if (prefilled || !d || d.lines.length || lines.length || !d.hint.techId || d.card.costed_at) return;
+    if (prefilled || !d || d.lines.length || lines.length || d.card.costed_at) return;
+    // Time logged on the workshop bench: one labour line per person, rounded to the quarter hour.
+    if (d.hint.time?.length) {
+      if (!rates.length) return;
+      setPrefilled(true);
+      setLines(d.hint.time.map((t) => {
+        const rate = rates.find((r) => r.id === t.labour_rate_id);
+        const qty = Math.max(0.25, Math.round(t.hours * 4) / 4);
+        return { kind: 'labour' as const, description: '', userId: t.user_id, rateId: rate?.id ?? '', qty: String(qty), price: rate ? String(rate.rate) : '' };
+      }));
+      return;
+    }
+    if (!d.hint.techId) return;
     const tech = people.find((p) => p.id === d.hint.techId);
     if (!tech) return;
     setPrefilled(true);
@@ -139,7 +151,8 @@ export function Costing({ id }: { id: string }) {
       {(['labour', 'other'] as const).map((kind) => (
         <section key={kind}>
           <h2>{kind === 'labour' ? 'Labour' : 'Other charges'}</h2>
-          {kind === 'labour' && d.hint.phoneHours !== null && <p className="mute small">The technician's phone shows {d.hint.phoneHours} h from start to done.</p>}
+          {kind === 'labour' && !!d.hint.time?.length && <p className="mute small">Time logged on the workshop bench: {d.hint.time.map((t) => `${t.name} ${t.hours.toFixed(2)} h${t.running ? ' (timer still running)' : ''}`).join(', ')}.</p>}
+          {kind === 'labour' && d.hint.phoneHours !== null && !d.hint.time?.length && <p className="mute small">The technician's phone shows {d.hint.phoneHours} h from start to done.</p>}
           <div className="scroll"><table>
             <thead><tr>{kind === 'labour' ? <><th>Who</th><th>Grade</th><th className="num">Hours</th><th className="num">Rate per hour</th></> : <><th>Description</th><th className="num">Qty</th><th className="num">Price each</th></>}<th className="num">Amount</th>{!locked && <th />}</tr></thead>
             <tbody>{lines.map((l, i) => l.kind !== kind ? null : (

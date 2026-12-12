@@ -272,3 +272,39 @@ table.totals tr.grand th, table.totals tr.grand td { font-weight: 800; font-size
 details.similar { margin: 16px 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; }
 details.similar summary { cursor: pointer; margin-bottom: 8px; }
 details.similar .hit { margin-top: 8px; }
+
+/* workshop bench (shared PC or tablet, big touch targets) */
+.bench { min-height: 100vh; padding: 0 max(16px, 3vw) 40px; }
+.bench.narrow { max-width: 460px; margin: 0 auto; text-align: center; }
+.bench.narrow form { text-align: left; }
+.benchTop { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; background: #0d0f11; color: #fff; margin: 0 calc(-1 * max(16px, 3vw)) 18px; padding: 10px max(16px, 3vw); }
+.bench.narrow .benchTop { margin: 0 -16px 18px; justify-content: center; }
+.benchTop b { font: 700 22px 'Inter Tight', sans-serif; }
+.benchTop span { color: #c9d0d6; }
+.benchTop button { background: transparent; color: #fff; border-color: #444c54; }
+.grow { flex: 1; }
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; }
+.people button { min-height: 96px; font-size: 20px; border-radius: 12px; background: var(--soft); }
+.pinDots { font-size: 28px; letter-spacing: 6px; min-height: 44px; margin: 12px 0; }
+.pinpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 auto; max-width: 320px; }
+.pinpad button { min-height: 72px; font-size: 26px; border-radius: 12px; }
+.pinpad button.sm { font-size: 16px; min-height: 72px; }
+button.link.dark { color: var(--mute); margin-top: 10px; }
+.benchConfirm { margin-bottom: 16px; }
+input.scan { font-size: 20px; min-height: 56px; border-width: 2px; }
+.benchJobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
+.benchJob { display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: left; padding: 14px; min-height: 120px; border-radius: 12px; font-weight: 400; }
+.benchJob .row2 { margin: 0; }
+.benchJob.mine { border: 2px solid var(--ink); }
+.chip.run { background: var(--green); color: #fff; }
+.benchJobView h2 { margin-top: 10px; }
+.benchCols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 12px; }
+@media (max-width: 900px) { .benchCols { grid-template-columns: minmax(0, 1fr); } }
+.benchJobView .big { font-size: 18px; }
+button.big { min-height: 64px; font-size: 20px; padding: 0 24px; }
+.ok { color: var(--green); font-weight: 600; }
+ul.plain { list-style: none; padding: 0; margin: 6px 0; }
+ul.plain li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.benchCols h2 { margin: 22px 0 8px; }
+.benchCols > section > h2:first-child { margin-top: 0; }
+.row2 input.qty { flex: 0 0 90px; width: 90px; }

@@ -5,7 +5,7 @@ import { usePoll } from '../usePoll';
 
 interface User {
   id: string; name: string; email: string; phone: string | null; role: 'admin' | 'office' | 'tech'; title: string | null; active: boolean;
-  companies: string[] | null; last_seen_at: string | null; permissions: string[]; custom: boolean; labour_rate_id: string | null;
+  companies: string[] | null; last_seen_at: string | null; permissions: string[]; custom: boolean; labour_rate_id: string | null; has_pin: boolean;
 }
 interface PermInfo { permissions: Record<string, string>; presets: { name: string; role: 'admin' | 'office'; permissions: string[] }[]; roleDefaults: { office: string[] } }
 
@@ -22,6 +22,8 @@ export function Team({ me }: { me: Me }) {
   const [info, setInfo] = useState<PermInfo | null>(null);
   const [f, setF] = useState<Form | null>(null);
   const [msg, setMsg] = useState('');
+  const [pinFor, setPinFor] = useState<User | null>(null);
+  const [pin, setPin] = useState('');
   const manage = can('users.manage');
   const [rates, setRates] = useState<{ id: string; name: string; rate: number; active: boolean }[]>([]);
   useEffect(() => { api<PermInfo>('GET', '/api/permissions').then(setInfo); api('GET', '/api/labour-rates').then(setRates); }, []);
@@ -58,7 +60,7 @@ export function Team({ me }: { me: Me }) {
   return (
     <main className="pad team">
       <div className="bar"><h1>Team</h1>{manage && <button className="pri" onClick={() => open()}>Add a person</button>}</div>
-      {msg && !f && <p role="status">{msg}</p>}
+      {msg && !f && !pinFor && <p role="status">{msg}</p>}
       <div className="scroll"><table>
         <thead><tr><th>Name</th><th>Role</th><th>Companies</th><th>Can do</th><th>Phone last synced</th>{manage && <th />}</tr></thead>
         <tbody>{(data ?? []).map((u) => (
@@ -66,15 +68,33 @@ export function Team({ me }: { me: Me }) {
             <td>{u.name}{!u.active && ' (disabled)'}<br /><span className="mute small">{u.email}</span></td>
             <td>{ROLE[u.role]}{(u.title || u.labour_rate_id) && <><br /><span className="mute small">{[u.title, rates.find((r) => r.id === u.labour_rate_id)?.name].filter(Boolean).join(' · ')}</span></>}</td>
             <td>{(u.companies ?? []).map(companyShort).join(', ')}</td>
-            <td className="small">{u.role === 'admin' ? 'Everything' : u.role === 'tech' ? 'Phone app' : `${u.permissions.length} of ${Object.keys(info?.permissions ?? {}).length} things${u.custom ? '' : ' (office default)'}`}</td>
+            <td className="small">{u.role === 'admin' ? 'Everything' : u.role === 'tech' ? (u.has_pin ? 'Phone app, workshop bench' : 'Phone app') : `${u.permissions.length} of ${Object.keys(info?.permissions ?? {}).length} things${u.custom ? '' : ' (office default)'}`}</td>
             <td>{u.role === 'tech' ? ago(u.last_seen_at) : ''}</td>
             {manage && <td className="nowrap"><button className="sm" onClick={() => open(u)}>Edit</button>{' '}
               {u.id !== me.id && <button className="sm" onClick={async () => {
                 try { await api('PATCH', `/api/users/${u.id}`, { active: !u.active }); refresh(); } catch (x) { setMsg((x as Error).message); }
-              }}>{u.active ? 'Disable' : 'Enable'}</button>}</td>}
+              }}>{u.active ? 'Disable' : 'Enable'}</button>}{' '}
+              {u.active && (u.role !== 'office' || u.permissions.includes('workshop.manage')) && <button className="sm" onClick={() => { setPin(''); setMsg(''); setPinFor(u); }}>{u.has_pin ? 'Bench PIN…' : 'Set bench PIN'}</button>}</td>}
           </tr>
         ))}</tbody>
       </table></div>
+
+      {pinFor && manage && (
+        <form className="panel addUser" onSubmit={async (e) => {
+          e.preventDefault();
+          try { await api('PUT', `/api/users/${pinFor.id}/pin`, { pin }); setMsg(`Bench PIN set for ${pinFor.name}. Tell them the PIN; they tap their name on the workshop bench and type it.`); setPinFor(null); refresh(); }
+          catch (x) { setMsg((x as Error).message); }
+        }}>
+          <h2>Workshop bench PIN for {pinFor.name}</h2>
+          <p className="mute small">They use this PIN to sign in on the shared workshop PC or tablet, instead of a phone. 4 to 8 digits, not all the same and not 1234-style. Five wrong tries locks them out for 10 minutes.</p>
+          <label htmlFor="pin">New PIN</label>
+          <input id="pin" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} style={{ maxWidth: 200 }} />
+          {msg && <p className="err">{msg}</p>}
+          <div className="actions"><button className="pri" disabled={pin.length < 4}>Save PIN</button>
+            {pinFor.has_pin && <button type="button" onClick={async () => { try { await api('DELETE', `/api/users/${pinFor.id}/pin`); setMsg(`Bench PIN removed for ${pinFor.name}.`); setPinFor(null); refresh(); } catch (x) { setMsg((x as Error).message); } }}>Remove PIN</button>}
+            <button type="button" onClick={() => setPinFor(null)}>Cancel</button></div>
+        </form>
+      )}
 
       {f && manage && (
         <form className="panel addUser" onSubmit={save}>

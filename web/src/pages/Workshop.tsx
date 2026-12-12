@@ -42,6 +42,7 @@ export function Workshop({ co }: { co: CompanyFilter }) {
               if (exact) location.hash = `#/jobs/${exact.id}`;
             }} />
           {can('cards.create') && <button className="pri" onClick={() => setBooking(true)}>Book in an item</button>}
+          <a className="btn" href="#/bench" title="The screen for the shared workshop PC or tablet">Open bench screen</a>
         </div>
       </div>
       <div className="board">

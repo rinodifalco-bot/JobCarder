@@ -36,6 +36,22 @@ time it really happened.
   workshop item ready asks for both. New workshop cards show similar past faults.
 - **Dropdown lists** (Settings): item types, makes, accessories, condition, repair shops, cancel reasons.
 
+## Workshop bench (no phone needed)
+
+A shared PC or tablet in the workshop where staff work on booked-in items without a phone.
+
+1. On the workshop computer open `http://<server>/#/bench` and sign in once with an admin account. The device is
+   remembered as a bench (Settings > Workshop benches lists them; switch one off if it is lost or replaced).
+2. On the Team page give each workshop person a **bench PIN** (4 to 8 digits). Five wrong tries locks them out for
+   10 minutes. Sign-ins and failed tries are in the audit log.
+3. At the bench a person taps their name, types the PIN, then scans the job label (or searches). They can take the
+   job, start and stop a timer (or add hours), change the workshop status, add photos, notes and parts, see similar
+   past faults, and mark it ready, which asks what was wrong and what fixed it for the workshop bible.
+4. Time logged at the bench becomes the labour lines on the costing page (per person, rounded to 15 minutes).
+
+Sending items out for repair and handing them back to the customer stay with the office. A bench signs the person
+out after 5 minutes without use; a running timer keeps going until they stop it.
+
 ## Build plan
 
 1. **Stage 1 (this stage):** server, database, sync engine with tests, office web app, self-hosting package.

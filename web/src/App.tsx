@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, can, setCurrentMe, token, type Me } from './api';
 import { Login } from './pages/Login';
+import { Bench } from './pages/Bench';
 import { Jobs } from './pages/Jobs';
 import { Dashboard } from './pages/Dashboard';
 import { Team } from './pages/Team';
@@ -45,6 +46,7 @@ export function App() {
   }, []);
   useEffect(() => { localStorage.setItem('jobcarder.co', co); }, [co]);
 
+  if (hash.startsWith('/bench')) return <Bench />;
   setCurrentMe(me);
   if (!checked) return null;
   if (!me) return <Login onIn={setMe} />;
