@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { isoToLocal, localToIso } from '../format';
+import { Warranty } from '../components/Pick';
 
 interface User { id: string; name: string; role: string; active: boolean; companies: string[] | null }
 interface Customer { id: string; name: string; contact_name: string | null; phone: string | null; address: string | null }
@@ -10,7 +11,7 @@ interface Site { id: string; name: string; address: string | null; contact_name:
 export interface EditCard {
   id: string; company_id: string; customer_id: string | null; customer_name: string; site_id: string | null; site_address: string | null;
   contact_name: string | null; contact_phone: string | null; job_type: string | null; description: string; priority: string;
-  due_at: string | null; assigned_to: string | null; job_no: string;
+  due_at: string | null; assigned_to: string | null; job_no: string; under_warranty: boolean | null; warranty_notes: string | null;
 }
 
 export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
@@ -20,6 +21,7 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
   const [techs, setTechs] = useState<User[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
+  const [contacts, setContacts] = useState<{ id: string; name: string; phone: string | null; active: boolean }[]>([]);
   const [jobTypes, setJobTypes] = useState<string[]>([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,10 +30,11 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
   const [f, setF] = useState(edit ? {
     companyId: edit.company_id, jobType: edit.job_type ?? '', customerName: edit.customer_name, customerId: edit.customer_id, siteId: edit.site_id ?? '',
     siteAddress: edit.site_address ?? '', contactName: edit.contact_name ?? '', contactPhone: edit.contact_phone ?? '', assignedTo: edit.assigned_to ?? '',
-    dueAt: isoToLocal(edit.due_at), priority: edit.priority, description: edit.description,
+    dueAt: isoToLocal(edit.due_at), priority: edit.priority, description: edit.description, underWarranty: edit.under_warranty, warrantyNotes: edit.warranty_notes ?? '',
   } : {
     companyId: preset?.companyId ?? defaultCompany, jobType: '', customerName: preset?.customerName ?? '', customerId: (preset?.customerId ?? null) as string | null, siteId: '',
     siteAddress: '', contactName: '', contactPhone: '', assignedTo: '', dueAt: isoToLocal(due.toISOString()), priority: 'normal', description: '',
+    underWarranty: null as boolean | null, warrantyNotes: '',
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
@@ -45,8 +48,9 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
     });
   }, []);
   useEffect(() => {
-    if (!f.customerId) { setSites([]); return; }
-    api<{ sites: Site[] }>('GET', `/api/customers/${f.customerId}`).then((c) => {
+    if (!f.customerId) { setSites([]); setContacts([]); return; }
+    api<{ sites: Site[]; contacts: typeof contacts }>('GET', `/api/customers/${f.customerId}`).then((c) => {
+      setContacts(c.contacts.filter((x) => x.active));
       const active = c.sites.filter((x) => x.active);
       setSites(active);
       // One site: pick it straight away for a new card.
@@ -79,6 +83,7 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
         await api('PATCH', `/api/cards/${edit.id}`, {
           jobType: f.jobType, siteId: f.siteId || null, siteAddress: f.siteAddress || null, contactName: f.contactName || null, contactPhone: f.contactPhone || null,
           assignedTo: f.assignedTo || null, dueAt: localToIso(f.dueAt), priority: f.priority, description: f.description.trim(),
+          underWarranty: f.underWarranty, warrantyNotes: f.warrantyNotes || null,
         });
         return onSaved(edit.id);
       }
@@ -91,7 +96,7 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
       const r = await api<{ id: string }>('POST', '/api/cards', {
         companyId: f.companyId, jobType: f.jobType, customerId, siteId: f.siteId || null, customerName: f.customerName.trim(), siteAddress: f.siteAddress || null,
         contactName: f.contactName || null, contactPhone: f.contactPhone || null, assignedTo: f.assignedTo || null, dueAt: localToIso(f.dueAt),
-        priority: f.priority, description: f.description.trim(), send,
+        priority: f.priority, description: f.description.trim(), underWarranty: f.underWarranty, warrantyNotes: f.warrantyNotes || null, send,
       });
       onSaved(r.id);
     } catch (e) {
@@ -123,7 +128,9 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
               </select></div>
           )}
           <div><label htmlFor="site">Site address</label><input id="site" value={f.siteAddress} onChange={set('siteAddress')} /></div>
-          <div><label htmlFor="cn">Contact on site</label><input id="cn" value={f.contactName} onChange={set('contactName')} /></div>
+          <div><label htmlFor="cn">Contact on site</label><input id="cn" list="cnl" autoComplete="off" value={f.contactName}
+            onChange={(e) => { const p = contacts.find((x) => x.name === e.target.value); setF({ ...f, contactName: e.target.value, contactPhone: p?.phone ?? f.contactPhone }); }} />
+            <datalist id="cnl">{contacts.map((p) => <option key={p.id} value={p.name} />)}</datalist></div>
           <div><label htmlFor="cp">Contact number</label><input id="cp" inputMode="tel" value={f.contactPhone} onChange={set('contactPhone')} /></div>
           <div><label htmlFor="tech">Technician</label>
             <select id="tech" value={f.assignedTo} onChange={set('assignedTo')}>
@@ -135,6 +142,7 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
         </div>
         <label htmlFor="desc">What needs doing</label>
         <textarea id="desc" value={f.description} onChange={set('description')} required rows={4} />
+        <Warranty value={f.underWarranty} notes={f.warrantyNotes} onChange={(v, n) => setF({ ...f, underWarranty: v, warrantyNotes: n })} />
         {err && <p className="err" role="alert">{err}</p>}
         <div className="actions">
           {edit ? <button className="pri" disabled={busy}>Save changes</button> : <>

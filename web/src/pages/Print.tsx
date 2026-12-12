@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { warrantyText } from '../components/Pick';
 import { api, imageUrl } from '../api';
 import { dayhm } from '../format';
 import type { Company } from './Settings';
@@ -7,7 +8,8 @@ interface Card {
   id: string; job_no: string; company_id: string; kind: string; customer_name: string; site_address: string | null; contact_name: string | null;
   contact_phone: string | null; job_type: string | null; description: string; due_at: string | null; created_at: string; tech_name: string | null;
   started_at: string | null; done_at: string | null; signed_at: string | null; signed_by_name: string | null; status: string;
-  item_description: string | null; item_serial: string | null;
+  item_description: string | null; item_serial: string | null; item_make?: string | null; item_model?: string | null; item_condition?: string | null;
+  under_warranty: boolean | null; warranty_notes: string | null;
   parts: { id: string; name: string; qty: number; unit: string | null; part_code: string | null }[];
   notes: { id: string; body: string; written_at: string; author: string | null; internal: boolean }[];
   attachments: { id: string; kind: string; tag: string | null; taken_at: string }[];
@@ -51,7 +53,8 @@ export function Print({ id }: { id: string }) {
           <div><h3>Job</h3><p>{c.job_type}<br />Technician: {c.tech_name ?? '–'}<br />
             {c.started_at && <>Started {dayhm(c.started_at)}<br /></>}{c.done_at && <>Completed {dayhm(c.done_at)}</>}</p></div>
         </section>
-        {(c.item_description || c.item_serial) && <section><h3>Item</h3><p>{c.item_description}{c.item_serial && ` · Serial ${c.item_serial}`}</p></section>}
+        {(c.item_description || c.item_serial) && <section><h3>Item</h3><p>{[c.item_description, c.item_make, c.item_model].filter(Boolean).join(' · ')}{c.item_serial && ` · Serial ${c.item_serial}`}</p>{c.item_condition && <p>Condition when booked in: {c.item_condition}</p>}</section>}
+        {(c.under_warranty !== null || c.warranty_notes) && <section><h3>Warranty</h3><p>{warrantyText(c.under_warranty)}{c.warranty_notes && ` · ${c.warranty_notes}`}</p></section>}
         <section><h3>Work requested</h3><p className="pre">{c.description}</p></section>
         {notes.length > 0 && <section><h3>Work done</h3>{notes.map((n) => <p key={n.id} className="pre">{n.body} <span className="small mute">({n.author}, {dayhm(n.written_at)})</span></p>)}</section>}
         {c.parts.length > 0 && <section><h3>Parts and materials</h3><table><thead><tr><th>Item</th><th>Code</th><th>Qty</th></tr></thead>

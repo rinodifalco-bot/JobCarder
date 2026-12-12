@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, can } from '../api';
+import { api, can, uploadPhoto } from '../api';
+import { Chips, Combo, useLists, Warranty } from '../components/Pick';
 import type { CompanyFilter } from '../App';
 import { companyShort, dayhm, isoToLocal, localToIso } from '../format';
 import { usePoll } from '../usePoll';
@@ -16,7 +17,7 @@ const COLS: [string, string, string[]][] = [
   ['ready', 'Ready for collection', ['ready']],
 ];
 
-type Row = CardRow & { workshop_status: string; item_make: string | null; item_model: string | null; item_description: string | null; repair_vendor: string | null; booked_in_at: string | null };
+type Row = CardRow & { workshop_status: string; item_make: string | null; item_model: string | null; item_description: string | null; repair_vendor: string | null; booked_in_at: string | null; under_warranty: boolean | null };
 
 export function Workshop({ co }: { co: CompanyFilter }) {
   const [q, setQ] = useState('');
@@ -51,7 +52,7 @@ export function Workshop({ co }: { co: CompanyFilter }) {
               <h2>{title}<span>{list.length}</span></h2>
               {list.map((c) => (
                 <a key={c.id} href={`#/jobs/${c.id}`} className="dcard">
-                  <b>{c.job_no}</b> <span className={`chip ${c.company_id}`}>{companyShort(c.company_id)}</span><br />
+                  <b>{c.job_no}</b> <span className={`chip ${c.company_id}`}>{companyShort(c.company_id)}</span>{c.under_warranty && <> <span className="chip wty">Warranty</span></>}<br />
                   {c.customer_name}<br /><span className="mute small">{item(c)} · in {dayhm(c.booked_in_at)}</span>
                   {sts.length > 1 || c.workshop_status === 'sent_out' ? <span className="small block">{WS_LABEL[c.workshop_status]}{c.repair_vendor && c.workshop_status === 'sent_out' ? `: ${c.repair_vendor}` : ''}</span> : null}
                   {c.rag !== 'green' && <span className={`why ${c.rag}`}>{c.reason}</span>}
@@ -76,7 +77,13 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
   const [f, setF] = useState({
     companyId: defaultCompany, customerName: '', customerId: null as string | null, contactName: '', contactPhone: '', itemDescription: '', itemMake: '',
     itemModel: '', itemSerial: '', itemAccessories: '', itemCondition: '', itemPassword: '', description: '', dueAt: isoToLocal(due.toISOString()),
+    underWarranty: null as boolean | null, warrantyNotes: '',
   });
+  const L = useLists();
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [thumbs, setThumbs] = useState<string[]>([]);
+  useEffect(() => { const u = photos.map((p) => URL.createObjectURL(p)); setThumbs(u); return () => u.forEach(URL.revokeObjectURL); }, [photos]);
+  const [status, setStatus] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -101,8 +108,14 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
             companyId: f.companyId, kind: 'workshop', jobType: 'Workshop repair', customerId, customerName: f.customerName.trim(), contactName: f.contactName || null,
             contactPhone: f.contactPhone || null, description: f.description.trim(), dueAt: localToIso(f.dueAt), itemDescription: f.itemDescription || null,
             itemMake: f.itemMake || null, itemModel: f.itemModel || null, itemSerial: f.itemSerial || null, itemAccessories: f.itemAccessories || null,
-            itemCondition: f.itemCondition || null, itemPassword: f.itemPassword || null,
+            itemCondition: f.itemCondition || null, itemPassword: f.itemPassword || null, underWarranty: f.underWarranty, warrantyNotes: f.warrantyNotes || null,
           });
+          let failed = 0;
+          for (let i = 0; i < photos.length; i++) {
+            setStatus(`Uploading photo ${i + 1} of ${photos.length}…`);
+            await uploadPhoto(r.id, photos[i], 'Booked in').catch(() => { failed++; });
+          }
+          if (failed) window.alert(`${failed} photo(s) did not upload. Add them again from the job card.`);
           onSaved(r.id);
         } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
       }}>
@@ -114,17 +127,26 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
             <datalist id="bcus">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist></div>
           <div><label htmlFor="bcn">Brought in by</label><input id="bcn" value={f.contactName} onChange={set('contactName')} /></div>
           <div><label htmlFor="bcp">Contact number</label><input id="bcp" inputMode="tel" value={f.contactPhone} onChange={set('contactPhone')} /></div>
-          <div><label htmlFor="bid">Item</label><input id="bid" placeholder="Laptop, router, NVR…" value={f.itemDescription} onChange={set('itemDescription')} required /></div>
-          <div><label htmlFor="bmk">Make</label><input id="bmk" value={f.itemMake} onChange={set('itemMake')} /></div>
+          <Combo id="bid" label="Item" placeholder="Laptop, router, NVR…" value={f.itemDescription} onChange={(v) => setF({ ...f, itemDescription: v })} options={L.item_type ?? []} required />
+          <Combo id="bmk" label="Make" value={f.itemMake} onChange={(v) => setF({ ...f, itemMake: v })} options={L.item_make ?? []} />
           <div><label htmlFor="bmd">Model</label><input id="bmd" value={f.itemModel} onChange={set('itemModel')} /></div>
           <div><label htmlFor="bsn">Serial number</label><input id="bsn" value={f.itemSerial} onChange={set('itemSerial')} /></div>
-          <div><label htmlFor="bac">Accessories left with it</label><input id="bac" placeholder="Charger, bag" value={f.itemAccessories} onChange={set('itemAccessories')} /></div>
           <div><label htmlFor="bpw">Password (if given)</label><input id="bpw" autoComplete="off" value={f.itemPassword} onChange={set('itemPassword')} /></div>
           <div><label htmlFor="bdu">Promised by</label><input id="bdu" type="datetime-local" value={f.dueAt} onChange={set('dueAt')} /></div>
         </div>
-        <label htmlFor="bcd">Condition when booked in</label><input id="bcd" placeholder="Scratches, cracked screen, missing screws…" value={f.itemCondition} onChange={set('itemCondition')} />
+        <Chips id="bac" label="Accessories left with it" placeholder="Tap below or type" value={f.itemAccessories} onChange={(v) => setF({ ...f, itemAccessories: v })} options={L.accessory ?? []} />
+        <Chips id="bcd" label="Condition when booked in" placeholder="Tap below or type" value={f.itemCondition} onChange={(v) => setF({ ...f, itemCondition: v })} options={L.condition ?? []} />
+        <span className="lbl">Photos of its condition</span>
+        <div className="photoPick">
+          <label className="btn" htmlFor="bph">Take or choose photos</label>
+          <input id="bph" type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { setPhotos([...photos, ...Array.from(e.target.files ?? [])]); e.target.value = ''; }} />
+          <div className="thumbs">{thumbs.map((t, i) => <img key={t} src={t} alt={`Condition photo ${i + 1}`} />)}</div>
+          {photos.length > 0 && <button type="button" className="sm" onClick={() => setPhotos([])}>Clear photos</button>}
+        </div>
+        <Warranty value={f.underWarranty} notes={f.warrantyNotes} onChange={(v, n) => setF({ ...f, underWarranty: v, warrantyNotes: n })} />
         <label htmlFor="bds">Fault reported</label><textarea id="bds" rows={3} value={f.description} onChange={set('description')} required />
         {err && <p className="err">{err}</p>}
+        {busy && status && <p className="mute" role="status">{status}</p>}
         <div className="actions"><button className="pri" disabled={busy}>Book in and print label</button><button type="button" onClick={() => dlg.current?.close()}>Cancel</button></div>
       </form>
     </dialog>

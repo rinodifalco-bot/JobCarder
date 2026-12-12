@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { api, can } from '../api';
 import { dayhm } from '../format';
 import { WS_LABEL } from '../pages/Workshop';
+import { Combo, useLists, warrantyText } from './Pick';
 
 export interface WorkshopFields {
   kind: string; workshop_status: string | null; item_description: string | null; item_make: string | null; item_model: string | null;
   item_serial: string | null; item_accessories: string | null; item_condition: string | null; item_password: string | null;
   repair_vendor: string | null; vendor_ref: string | null; booked_in_at: string | null; sent_out_at: string | null; ready_at: string | null;
-  collected_at: string | null; collected_by_name: string | null; labels_printed: number;
+  collected_at: string | null; collected_by_name: string | null; labels_printed: number; under_warranty: boolean | null; warranty_notes: string | null;
 }
 
 /** What can happen next from each workshop status. */
@@ -28,6 +29,7 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; 
   const [ref, setRef] = useState('');
   const [who, setWho] = useState('');
   const [note, setNote] = useState('');
+  const L = useLists();
   const send = (status: string, extra: Record<string, string> = {}) =>
     act(() => api('POST', `/api/cards/${c.id}/workshop`, { status, ...(note.trim() ? { note: note.trim() } : {}), ...extra }).then(() => { setForm(null); setNote(''); }), `Now: ${WS_LABEL[status]}.`);
   const st = c.workshop_status ?? 'booked_in';
@@ -37,6 +39,7 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; 
         {st === 'collected' && c.collected_by_name ? ` by ${c.collected_by_name}, ${dayhm(c.collected_at)}` : ''}</p>
       <dl className="kv">
         <dt>Item</dt><dd>{[c.item_description, c.item_make, c.item_model].filter(Boolean).join(' · ') || '–'}{c.item_serial && <><br />Serial {c.item_serial}</>}</dd>
+        <dt>Warranty</dt><dd>{warrantyText(c.under_warranty)}{c.warranty_notes && ` · ${c.warranty_notes}`}</dd>
         {c.item_accessories && <><dt>Left with it</dt><dd>{c.item_accessories}</dd></>}
         {c.item_condition && <><dt>Condition</dt><dd>{c.item_condition}</dd></>}
         {c.item_password && <><dt>Password</dt><dd>{c.item_password}</dd></>}
@@ -53,7 +56,7 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; 
         <form className="sub" onSubmit={(e) => { e.preventDefault(); send('sent_out', { vendor, ...(ref ? { vendorRef: ref } : {}) }); }}>
           <h4>Send out for repair</h4>
           <div className="grid2">
-            <div><label htmlFor="wv">Repair shop</label><input id="wv" value={vendor} onChange={(e) => setVendor(e.target.value)} required /></div>
+            <Combo id="wv" label="Repair shop" value={vendor} onChange={setVendor} options={L.repair_vendor ?? []} required />
             <div><label htmlFor="wr">Their reference / RMA</label><input id="wr" value={ref} onChange={(e) => setRef(e.target.value)} /></div>
           </div>
           <label htmlFor="wn">Note (internal)</label><input id="wn" value={note} onChange={(e) => setNote(e.target.value)} />

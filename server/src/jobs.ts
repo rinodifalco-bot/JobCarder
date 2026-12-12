@@ -76,6 +76,8 @@ export interface CardInput {
   itemAccessories?: string | null;
   itemCondition?: string | null;
   itemPassword?: string | null;
+  underWarranty?: boolean | null;
+  warrantyNotes?: string | null;
 }
 
 export async function createCard(q: Q, actor: Actor, input: CardInput, send: boolean): Promise<string> {
@@ -98,6 +100,9 @@ export async function createCard(q: Q, actor: Actor, input: CardInput, send: boo
   );
   const id = r.rows[0].id as string;
   await addEvent(q, { jobId: id, kind: 'created', summary: `Created by ${actor.name}`, actorId: actor.id });
+  if (input.underWarranty != null || input.warrantyNotes) {
+    await q.query('UPDATE job_cards SET under_warranty = $2, warranty_notes = $3 WHERE id = $1', [id, input.underWarranty ?? null, input.warrantyNotes ?? null]);
+  }
   if (input.kind === 'workshop') {
     await q.query(
       'UPDATE job_cards SET item_make = $2, item_model = $3, item_accessories = $4, item_condition = $5, item_password = $6 WHERE id = $1',
@@ -140,7 +145,7 @@ const EDITABLE: Record<string, string> = {
   jobType: 'job_type', description: 'description', priority: 'priority', dueAt: 'due_at',
   itemDescription: 'item_description', itemSerial: 'item_serial', repairRoute: 'repair_route', repairVendor: 'repair_vendor',
   itemMake: 'item_make', itemModel: 'item_model', itemAccessories: 'item_accessories', itemCondition: 'item_condition', itemPassword: 'item_password',
-  vendorRef: 'vendor_ref',
+  vendorRef: 'vendor_ref', underWarranty: 'under_warranty', warrantyNotes: 'warranty_notes',
 };
 
 export async function updateCard(q: Q, actor: Actor, id: string, patch: Record<string, unknown>) {
@@ -240,7 +245,7 @@ export async function cardForPhone(q: Q, id: string) {
     id: c.id, version: c.version, jobNo: c.job_no, companyId: c.company_id, companyName: co.rows[0]?.name, brandColor: co.rows[0]?.brand_color,
     kind: c.kind, status: c.status, customerName: c.customer_name, siteAddress: c.site_address, contactName: c.contact_name,
     contactPhone: c.contact_phone, jobType: c.job_type, description: c.description, priority: c.priority, dueAt: c.due_at,
-    itemDescription: c.item_description, itemSerial: c.item_serial, signedByName: c.signed_by_name,
+    itemDescription: c.item_description, itemSerial: c.item_serial, signedByName: c.signed_by_name, underWarranty: c.under_warranty,
     parts: parts.rows, notes: notes.rows, attachments: atts.rows,
   };
 }

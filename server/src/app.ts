@@ -13,6 +13,7 @@ import { registerOffice } from './office.js';
 import { registerSettings } from './settings.js';
 import { registerWorkshop } from './workshop.js';
 import { registerReports } from './reports.js';
+import { registerLists } from './lists.js';
 import { registerAudit, writeAudit } from './audit.js';
 import { ALL_PERMISSIONS, effective, PERMISSIONS, PRESETS, type Guards, type Permission } from './perms.js';
 
@@ -53,6 +54,8 @@ const CardCreate = z.object({
   itemAccessories: z.string().max(500).nullish(),
   itemCondition: z.string().max(1000).nullish(),
   itemPassword: z.string().max(200).nullish(),
+  underWarranty: z.boolean().nullish(),
+  warrantyNotes: z.string().max(500).nullish(),
   send: z.boolean().default(false),
 });
 const CardPatch = CardCreate.omit({ companyId: true, send: true, kind: true, customerId: true })
@@ -248,7 +251,7 @@ export async function buildApp(db: Db, cfg: Config) {
     const r = await db.query(
       `SELECT c.id, c.job_no, c.company_id, c.kind, c.customer_name, c.site_address, c.job_type, c.priority, c.status, c.due_at,
               c.sent_at, c.updated_at, c.assigned_to, u.name AS tech_name, c.workshop_status, c.ready_at, c.sent_out_at, c.item_make, c.item_model,
-              c.item_description, c.repair_vendor, c.booked_in_at,
+              c.item_description, c.repair_vendor, c.booked_in_at, c.under_warranty,
               (SELECT max(last_seen_at) FROM devices d WHERE d.user_id = c.assigned_to) AS tech_last_seen
        FROM job_cards c LEFT JOIN users u ON u.id = c.assigned_to
        WHERE c.deleted_at IS NULL AND ($1::text IS NULL OR c.company_id = $1)
@@ -386,6 +389,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerSettings(app, db, guards);
   await registerWorkshop(app, db, guards);
   await registerReports(app, db, guards);
+  await registerLists(app, db, guards);
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

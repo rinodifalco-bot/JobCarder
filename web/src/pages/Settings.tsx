@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, token } from '../api';
+import { api, lists, token } from '../api';
 import { usePoll } from '../usePoll';
 
 export interface Company {
@@ -30,7 +30,48 @@ export function Settings() {
           <button className="sm">Add</button>
         </form>
       </section>
+      <Lists />
     </main>
+  );
+}
+
+interface ListItem { id: string; list: string; value: string; active: boolean }
+
+/** Every other dropdown in the app. Removed choices stay on old job cards. */
+function Lists() {
+  const { data, refresh } = usePoll(() => api<{ lists: Record<string, string>; items: ListItem[] }>('GET', '/api/lists/manage'), [], 60000);
+  const [adding, setAdding] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  const done = () => { refresh(); lists(true); };
+  return (
+    <section style={{ marginTop: 16 }}>
+      <h2>Dropdown lists</h2>
+      <p className="mute small">The choices offered in the forms. People can still type something that isn't in the list.</p>
+      {err && <p className="err">{err}</p>}
+      <div className="split even">
+        {Object.entries(data?.lists ?? {}).map(([key, title]) => {
+          const items = (data?.items ?? []).filter((i) => i.list === key);
+          return (
+            <div className="panel" key={key}>
+              <h3>{title}</h3>
+              <ul className="cards">{items.map((i) => (
+                <li key={i.id} className={`row2 ${i.active ? '' : 'mute'}`}><span>{i.value}{!i.active && ' (removed)'}</span>
+                  <button className="sm" aria-label={`${i.active ? 'Remove' : 'Restore'} ${i.value}`} onClick={async () => { await api('PATCH', `/api/lists/items/${i.id}`, { active: !i.active }); done(); }}>{i.active ? 'Remove' : 'Restore'}</button></li>
+              ))}</ul>
+              {!items.length && <p className="mute small">Nothing yet.</p>}
+              <form className="row2" onSubmit={async (e) => {
+                e.preventDefault(); setErr('');
+                const v = (adding[key] ?? '').trim(); if (!v) return;
+                try { await api('POST', `/api/lists/${key}`, { value: v }); setAdding({ ...adding, [key]: '' }); done(); } catch (x) { setErr((x as Error).message); }
+              }}>
+                <input aria-label={`Add to ${title}`} placeholder="Add a choice" value={adding[key] ?? ''} onChange={(e) => setAdding({ ...adding, [key]: e.target.value })} />
+                <button className="sm">Add</button>
+              </form>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
