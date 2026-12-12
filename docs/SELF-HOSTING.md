@@ -22,6 +22,18 @@ docker compose exec app sh -c "ADMIN_EMAIL=you@yourcompany.co.za ADMIN_PASSWORD=
 
 Then open `https://<your domain>` and sign in. Caddy gets the HTTPS certificate automatically.
 
+## Trying it on your own network first (no domain or HTTPS)
+
+On a test VM you can run it over plain HTTP on port 8080:
+
+```bash
+bash docker/lan-setup.sh
+```
+
+This creates `.env` with random passwords, starts the app with `docker-compose.lan.yml`, and asks for your admin
+login. Then open `http://<server-ip>:8080`. The technician app needs HTTPS to work offline on phones, so use the full
+install above for the pilot.
+
 ## Updating
 
 ```bash
