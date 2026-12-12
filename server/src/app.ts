@@ -9,6 +9,7 @@ import { tx, type Db } from './db.js';
 import { cancelCard, createCard, HttpError, ragFor, sendCard, updateCard, type Actor } from './jobs.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { handleSync, saveAttachment } from './sync.js';
+import { registerOffice } from './office.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -23,6 +24,7 @@ const CardCreate = z.object({
   companyId: z.string(),
   kind: z.enum(['onsite', 'workshop']).optional(),
   customerId: z.string().uuid().nullish(),
+  siteId: z.string().uuid().nullish(),
   customerName: z.string().trim().min(1).max(200),
   siteAddress: z.string().max(500).nullish(),
   contactName: z.string().max(200).nullish(),
@@ -127,26 +129,6 @@ export async function buildApp(db: Db, cfg: Config) {
     return { ok: true };
   });
 
-  app.get('/api/customers', { preHandler: office }, async (req) => {
-    const { q = '', companyId } = req.query as { q?: string; companyId?: string };
-    const r = await db.query(
-      `SELECT * FROM customers WHERE ($1 = '' OR lower(name) LIKE '%' || lower($1) || '%') AND ($2::text IS NULL OR company_id = $2)
-       ORDER BY name LIMIT 50`,
-      [q, companyId ?? null],
-    );
-    return r.rows;
-  });
-
-  app.post('/api/customers', { preHandler: office }, async (req) => {
-    const b = z
-      .object({ companyId: z.string(), name: z.string().trim().min(1), contactName: z.string().nullish(), phone: z.string().nullish(), email: z.string().nullish(), address: z.string().nullish() })
-      .parse(req.body);
-    const r = await db.query('INSERT INTO customers (company_id, name, contact_name, phone, email, address) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [
-      b.companyId, b.name, b.contactName ?? null, b.phone ?? null, b.email ?? null, b.address ?? null,
-    ]);
-    return r.rows[0];
-  });
-
   // ---------- job cards (office) ----------
   app.get('/api/cards', { preHandler: office }, async (req) => {
     const { companyId, status = 'open', q = '' } = req.query as { companyId?: string; status?: string; q?: string };
@@ -246,6 +228,8 @@ export async function buildApp(db: Db, cfg: Config) {
     ).rows[0].n;
     return { cards, techs, signedToday };
   });
+
+  await registerOffice(app, db, office, auth('admin'));
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

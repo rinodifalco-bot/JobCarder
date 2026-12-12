@@ -2,15 +2,17 @@ import { useEffect, useState } from 'react';
 import { api, imageUrl, type Me } from '../api';
 import { ago, dayhm, dur, hm, isOnline, reached, STATUS_LABEL, STEPS } from '../format';
 import { usePoll } from '../usePoll';
+import { CardForm } from './CardForm';
+import { PartPicker } from '../components/PartPicker';
 
 interface Detail {
   id: string; job_no: string; company_id: string; kind: string; status: string; customer_name: string; site_address: string | null;
   contact_name: string | null; contact_phone: string | null; job_type: string | null; description: string; priority: string;
   due_at: string | null; sent_at: string | null; assigned_to: string | null; tech_name: string | null; tech_last_seen: string | null;
-  signed_by_name: string | null; created_by_name: string | null; rag: string; reason: string; accounting_status: string;
+  signed_by_name: string | null; customer_id: string | null; site_id: string | null; created_by_name: string | null; rag: string; reason: string; accounting_status: string;
   events: { id: number; kind: string; summary: string; client_time: string; server_time: string; actor: string | null }[];
   parts: { id: string; name: string; qty: number; unit: string | null; added_by_name: string | null }[];
-  notes: { id: string; body: string; written_at: string; author: string | null }[];
+  notes: { id: string; body: string; written_at: string; author: string | null; internal: boolean }[];
   attachments: { id: string; kind: string; tag: string | null; taken_at: string }[];
 }
 interface Tech { id: string; name: string; role: string; active: boolean; companies: string[] | null }
@@ -44,6 +46,9 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
   const { data: c, error, refresh } = usePoll(() => api<Detail>('GET', `/api/cards/${id}`), [id]);
   const [techs, setTechs] = useState<Tech[]>([]);
   const [msg, setMsg] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState('');
+  const [internal, setInternal] = useState(true);
   useEffect(() => { api<Tech[]>('GET', '/api/users').then((u) => setTechs(u.filter((x) => x.role === 'tech' && x.active))); }, []);
 
   if (error && !c) return <div className="panel"><p className="err">{error}</p></div>;
@@ -90,6 +95,7 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
       </dl>
 
       <div className="actions">
+        {c.status !== 'cancelled' && c.status !== 'signed' && <button onClick={() => setEditing(true)}>Edit</button>}
         {c.status === 'draft' && c.assigned_to && <button className="pri" onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Sent.')}>Send to {first}'s phone</button>}
         {['sent', 'received', 'opened', 'started'].includes(c.status) && <button onClick={() => act(() => api('POST', `/api/cards/${c.id}/send`), 'Resent. The phone gets a fresh copy on its next sync.')}>Resend to phone</button>}
         {c.status !== 'cancelled' && c.status !== 'signed' && (
@@ -98,12 +104,26 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
       </div>
       {msg && <p className="mute" role="status">{msg}</p>}
 
-      {c.notes.length > 0 && (<><h3>Technician notes</h3><ul className="tl">{c.notes.map((n) => <li key={n.id}>{n.body}<small>{n.author} · {dayhm(n.written_at)}</small></li>)}</ul></>)}
-      {c.parts.length > 0 && (<><h3>Parts used</h3><div className="scroll"><table><thead><tr><th>Part</th><th>Qty</th><th>Added by</th></tr></thead>
-        <tbody>{c.parts.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.qty}{p.unit ? ` ${p.unit}` : ''}</td><td>{p.added_by_name}</td></tr>)}</tbody></table></div></>)}
+      <h3>Notes</h3>
+      {c.notes.length > 0 && <ul className="tl">{c.notes.map((n) => <li key={n.id}>{n.body}<small>{n.author} · {dayhm(n.written_at)}{n.internal ? ' · internal, not shown to the customer' : ''}</small></li>)}</ul>}
+      {c.status !== 'cancelled' && (
+        <form className="addnote" onSubmit={(e) => { e.preventDefault(); if (note.trim()) act(() => api('POST', `/api/cards/${c.id}/notes`, { body: note.trim(), internal }).then(() => setNote('')), 'Note added.'); }}>
+          <textarea aria-label="Add a note" placeholder="Add a note for the technician or the file" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="row2">
+            <label className="check"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Internal (not shown to the customer)</label>
+            <button className="sm" disabled={!note.trim()}>Add note</button>
+          </div>
+        </form>
+      )}
+      <h3>Parts</h3>
+      {c.parts.length > 0 && (<div className="scroll"><table><thead><tr><th>Part</th><th>Qty</th><th>Added by</th><th /></tr></thead>
+        <tbody>{c.parts.map((p) => <tr key={p.id}><td>{p.name}</td><td>{p.qty}{p.unit ? ` ${p.unit}` : ''}</td><td>{p.added_by_name}</td>
+          <td>{c.status !== 'cancelled' && <button className="sm" aria-label={`Remove ${p.name}`} onClick={() => act(() => api('DELETE', `/api/cards/${c.id}/parts/${p.id}`), 'Part removed.')}>Remove</button>}</td></tr>)}</tbody></table></div>)}
+      {c.status !== 'cancelled' && <PartPicker onAdd={(body) => act(() => api('POST', `/api/cards/${c.id}/parts`, body), 'Parts added.')} />}
       {photos.length > 0 && (<><h3>Photos ({photos.length})</h3><div className="photos">{photos.map((p) => <Photo key={p.id} id={p.id} label={`${p.tag ?? 'Photo'} · ${dayhm(p.taken_at)}`} />)}</div></>)}
       {signature && (<><h3>Signed by {c.signed_by_name}</h3><div className="photos"><Photo id={signature.id} label="Customer signature" /></div></>)}
 
+      {editing && <CardForm defaultCompany={c.company_id} edit={c} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); refresh(); onChanged(); setMsg('Saved. The phone gets the change on its next sync.'); }} />}
       <h3>Sync history</h3>
       <ul className="tl">
         {c.events.map((e) => {
