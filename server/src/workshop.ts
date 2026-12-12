@@ -32,6 +32,8 @@ export const WorkshopChange = z.object({
   vendorRef: z.string().trim().max(100).optional(),
   collectedBy: z.string().trim().max(200).optional(),
   note: z.string().trim().max(2000).optional(),
+  faultFound: z.string().trim().max(5000).optional(),
+  resolution: z.string().trim().max(5000).optional(),
 });
 
 export async function changeWorkshopStatus(q: Q, actor: Actor, id: string, b: z.infer<typeof WorkshopChange>) {
@@ -57,6 +59,9 @@ export async function changeWorkshopStatus(q: Q, actor: Actor, id: string, b: z.
     sets.push(`collected_by_name = $${vals.length}`, `signed_by_name = COALESCE(signed_by_name, $${vals.length})`, 'signed_at = COALESCE(signed_at, now())');
   }
   if (['in_repair', 'diagnosing'].includes(b.status) && !card.repair_route) sets.push("repair_route = 'inhouse'");
+  // For the workshop bible: what was wrong and what fixed it (asked when marking ready).
+  if (b.faultFound) { vals.push(b.faultFound); sets.push(`fault_found = $${vals.length}`); }
+  if (b.resolution) { vals.push(b.resolution); sets.push(`resolution = $${vals.length}`); }
   await q.query(`UPDATE job_cards SET ${sets.join(', ')} WHERE id = $1`, vals);
 
   let summary = `${WORKSHOP_LABEL[b.status]} (${actor.name})`;

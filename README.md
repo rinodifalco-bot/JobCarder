@@ -27,6 +27,15 @@ time it really happened.
   refused attempts and sign-ins, with who, when, the IP address and the wording before and after. The `audit_log` table
   refuses updates and deletes at database level. Work done on technicians' phones is in each card's own history.
 
+## Costing, accounts and the workshop bible
+
+- **Costing:** each finished job gets a costing page with parts (catalogue prices), labour (hours x the person's grade
+  from Settings > Labour rates) and other charges, plus VAT. **Send to accounts** puts it on the Accounts page, where
+  accounts capture it in Omnibooks by hand and mark it with the invoice number (or send it back).
+- **Workshop bible:** search every finished job for a fault and see what was wrong and what fixed it. Marking a
+  workshop item ready asks for both. New workshop cards show similar past faults.
+- **Dropdown lists** (Settings): item types, makes, accessories, condition, repair shops, cancel reasons.
+
 ## Build plan
 
 1. **Stage 1 (this stage):** server, database, sync engine with tests, office web app, self-hosting package.

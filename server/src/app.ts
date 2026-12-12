@@ -15,6 +15,7 @@ import { registerWorkshop } from './workshop.js';
 import { registerReports } from './reports.js';
 import { registerLists } from './lists.js';
 import { registerCosting } from './costing.js';
+import { registerBible } from './bible.js';
 import { registerAudit, writeAudit } from './audit.js';
 import { ALL_PERMISSIONS, effective, PERMISSIONS, PRESETS, type Guards, type Permission } from './perms.js';
 
@@ -60,7 +61,7 @@ const CardCreate = z.object({
   send: z.boolean().default(false),
 });
 const CardPatch = CardCreate.omit({ companyId: true, send: true, kind: true, customerId: true })
-  .extend({ repairRoute: z.enum(['inhouse', 'outsourced']).nullish(), repairVendor: z.string().max(200).nullish(), vendorRef: z.string().max(100).nullish() })
+  .extend({ faultFound: z.string().max(5000).nullish(), resolution: z.string().max(5000).nullish(), repairRoute: z.enum(['inhouse', 'outsourced']).nullish(), repairVendor: z.string().max(200).nullish(), vendorRef: z.string().max(100).nullish() })
   .partial();
 
 export async function buildApp(db: Db, cfg: Config) {
@@ -399,6 +400,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerReports(app, db, guards);
   await registerLists(app, db, guards);
   await registerCosting(app, db, guards);
+  await registerBible(app, db, guards);
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

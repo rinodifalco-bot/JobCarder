@@ -9,6 +9,7 @@ export interface WorkshopFields {
   item_serial: string | null; item_accessories: string | null; item_condition: string | null; item_password: string | null;
   repair_vendor: string | null; vendor_ref: string | null; booked_in_at: string | null; sent_out_at: string | null; ready_at: string | null;
   collected_at: string | null; collected_by_name: string | null; labels_printed: number; under_warranty: boolean | null; warranty_notes: string | null;
+  fault_found: string | null; resolution: string | null;
 }
 
 /** What can happen next from each workshop status. */
@@ -30,6 +31,8 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; 
   const [who, setWho] = useState('');
   const [note, setNote] = useState('');
   const L = useLists();
+  const [found, setFound] = useState(c.fault_found ?? '');
+  const [fix, setFix] = useState(c.resolution ?? '');
   const send = (status: string, extra: Record<string, string> = {}) =>
     act(() => api('POST', `/api/cards/${c.id}/workshop`, { status, ...(note.trim() ? { note: note.trim() } : {}), ...extra }).then(() => { setForm(null); setNote(''); }), `Now: ${WS_LABEL[status]}.`);
   const st = c.workshop_status ?? 'booked_in';
@@ -48,7 +51,7 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; 
       <div className="actions">
         {can('workshop.manage') && NEXT[st].map((s) => (
           <button key={s} className={s === 'ready' || s === 'collected' ? 'pri' : ''}
-            onClick={() => (s === 'sent_out' || s === 'collected' ? setForm(s) : send(s))}>{WS_LABEL[s]}</button>
+            onClick={() => (s === 'sent_out' || s === 'collected' || s === 'ready' ? setForm(s) : send(s))}>{WS_LABEL[s]}</button>
         ))}
         <a className="btn" href={`#/label/${c.id}`}>Print label{c.labels_printed ? ` (printed ${c.labels_printed}×)` : ''}</a>
       </div>
@@ -61,6 +64,15 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; 
           </div>
           <label htmlFor="wn">Note (internal)</label><input id="wn" value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="actions"><button className="pri sm">Mark as sent out</button><button type="button" className="sm" onClick={() => setForm(null)}>Cancel</button></div>
+        </form>
+      )}
+      {form === 'ready' && (
+        <form className="sub" onSubmit={(e) => { e.preventDefault(); send('ready', { ...(found.trim() ? { faultFound: found.trim() } : {}), ...(fix.trim() ? { resolution: fix.trim() } : {}) }); }}>
+          <h4>Ready for collection</h4>
+          <p className="small mute">For the workshop bible, so the next person with this fault can look it up.</p>
+          <label htmlFor="wf">What was wrong</label><textarea id="wf" rows={2} value={found} onChange={(e) => setFound(e.target.value)} placeholder="e.g. DC jack cracked on the board" />
+          <label htmlFor="wx">What fixed it</label><textarea id="wx" rows={2} value={fix} onChange={(e) => setFix(e.target.value)} placeholder="e.g. Replaced DC jack and reflowed" />
+          <div className="actions"><button className="pri sm">Mark as ready</button><button type="button" className="sm" onClick={() => setForm(null)}>Cancel</button></div>
         </form>
       )}
       {form === 'collected' && (
