@@ -23,9 +23,15 @@ export class HttpError extends Error {
   }
 }
 
-/** Tell a user's phones that a card changed. */
+/**
+ * Tell a user's phones that a card changed.
+ *
+ * The lock makes change_log numbers for one user become visible in order. Without it, change 11 could be committed while
+ * change 10 is still in progress; a phone that syncs in between would move its cursor to 11 and never hear about 10.
+ */
 export async function notify(q: Q, jobId: string, userIds: (string | null | undefined)[]) {
-  const ids = [...new Set(userIds.filter((x): x is string => !!x))];
+  const ids = [...new Set(userIds.filter((x): x is string => !!x))].sort(); // same lock order everywhere
+  for (const u of ids) await q.query(`SELECT pg_advisory_xact_lock(hashtext('change_log'), hashtext($1))`, [u]);
   for (const u of ids) await q.query('INSERT INTO change_log (job_id, user_id) VALUES ($1, $2)', [jobId, u]);
 }
 
@@ -261,7 +267,7 @@ export async function cardForPhone(q: Q, id: string) {
     id: c.id, version: c.version, jobNo: c.job_no, companyId: c.company_id, companyName: co.rows[0]?.name, brandColor: co.rows[0]?.brand_color,
     kind: c.kind, status: c.status, customerName: c.customer_name, siteAddress: c.site_address, contactName: c.contact_name,
     contactPhone: c.contact_phone, jobType: c.job_type, description: c.description, priority: c.priority, dueAt: c.due_at,
-    itemDescription: c.item_description, itemSerial: c.item_serial, signedByName: c.signed_by_name, underWarranty: c.under_warranty,
+    itemDescription: c.item_description, itemSerial: c.item_serial, signedByName: c.signed_by_name, signedAt: c.signed_at, underWarranty: c.under_warranty,
     parts: parts.rows, notes: notes.rows, attachments: atts.rows,
   };
 }

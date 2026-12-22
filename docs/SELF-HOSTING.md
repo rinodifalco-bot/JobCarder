@@ -31,8 +31,10 @@ bash docker/lan-setup.sh
 ```
 
 This creates `.env` with random passwords, starts the app with `docker-compose.lan.yml`, and asks for your admin
-login. Then open `http://<server-ip>:8080`. The technician app needs HTTPS to work offline on phones, so use the full
-install above for the pilot.
+login. Then open `http://<server-ip>:8080`. Technicians on the same Wi-Fi can use the phone app at
+that address too. Opening the app without signal will need HTTPS, so use the full install above for the pilot.
+
+To update a test install: `git pull && sudo docker compose -f docker-compose.lan.yml up -d --build`
 
 ## Updating
 

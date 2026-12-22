@@ -11,7 +11,7 @@ time it really happened.
 | Part | What it is |
 | --- | --- |
 | `server/` | Node.js + TypeScript API (Fastify) on PostgreSQL. Holds the job cards and runs the sync engine. |
-| `web/` | React web app. Today: the office app (job cards, sync history, dashboard, team). Next: the technician app (installable on Android, works offline). |
+| `web/` | React web app. The office app, the workshop bench, and the technicians' phone app (`web/src/phone/`). |
 | `docker-compose.yml` | Everything needed to run it on your own Linux server: app, database, HTTPS, nightly backups. |
 | `docs/SYNC.md` | How sync works and why cards can't go missing. |
 | `docs/SELF-HOSTING.md` | Installing and running it on your own server. |
@@ -37,6 +37,23 @@ time it really happened.
 - **Dropdown lists** (Settings): the choices offered in the forms, e.g. item types, makes, common jobs, faults and fixes,
   charges, part units. People can still type something that isn't in a list. Models come from items booked in before.
 
+## Technician phone app
+
+Technicians open the same address in Chrome on their phone and sign in; there is nothing to install. They see their
+jobs, start them, add notes and photos (stamped with job number, time and name), mark them done and let the customer
+sign on the phone.
+
+- The bar at the top always says whether everything has reached the office, how many updates are still on the phone, or
+  that the office can't be reached. Tapping it lists every waiting update, and any the office refused and why.
+- Work is saved on the phone before it is sent, and survives closing the browser or signing out.
+- It works over plain `http` on the office network. If the connection drops while the app is open, work carries on.
+  *Opening* the app with no connection needs https and is the next step.
+- Workshop jobs show up for notes and photos; their status is changed at the bench.
+
+**Quick test:** put an Android phone on the same Wi-Fi as the server, open `http://<server-ip>:8080` in Chrome and sign
+in as a technician. Send that technician a job from the office and watch both screens. Then switch the phone to flight
+mode with the job open, add a note and a photo, and switch it back.
+
 ## Workshop bench (no phone needed)
 
 A shared PC or tablet in the workshop where staff work on booked-in items without a phone.
@@ -56,7 +73,8 @@ out after 5 minutes without use; a running timer keeps going until they stop it.
 ## Build plan
 
 1. **Stage 1 (this stage):** server, database, sync engine with tests, office web app, self-hosting package.
-2. **Stage 2:** technician app (Android first, offline), photos, parts and job kits, customer signing on the phone or by link.
+2. **Stage 2:** technician app. Done: jobs, status, notes, photos, signing on the phone. To do: opening without signal
+   (needs https), adding parts and job kits on the phone, signing by link.
 3. **Stage 3:** live dashboard with TV mode and alerts, pilot alongside Odyssey.
 4. **Later:** workshop booking-in with Zebra labels, contracts register, Omnibooks link. The data model already has room for these.
 
