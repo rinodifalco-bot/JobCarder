@@ -1,3 +1,6 @@
+import { shrinkPhoto } from './photo';
+import { uuid } from './uuid';
+
 const KEY = 'jobcarder.token';
 
 export interface Me { id: string; name: string; email: string; role: 'admin' | 'office' | 'tech'; title?: string | null; companies: string[]; permissions: string[] }
@@ -41,17 +44,9 @@ export async function imageUrl(id: string, authToken = token.get()): Promise<str
 
 /** Shrink a photo to at most 1600 px on its long side (phone photos are 4-12 MB) and upload it to a job card. */
 export async function uploadPhoto(jobId: string, file: File, tag: string, authToken = token.get()): Promise<void> {
-  let blob: Blob = file;
-  try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * scale);
-    c.height = Math.round(bmp.height * scale);
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-    blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Could not read the photo'))), 'image/jpeg', 0.85));
-  } catch { /* send the original if the browser can't resize it */ }
-  const res = await fetch(`/api/sync/attachments/${crypto.randomUUID()}`, {
+  // Send the original if the browser can't resize it.
+  const blob: Blob = await shrinkPhoto(file).catch(() => file);
+  const res = await fetch(`/api/sync/attachments/${uuid()}`, {
     method: 'PUT',
     headers: {
       authorization: `Bearer ${authToken}`, 'content-type': blob.type || 'image/jpeg', 'x-job-id': jobId, 'x-kind': 'photo',

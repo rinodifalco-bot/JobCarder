@@ -16,6 +16,8 @@ import { Audit } from './pages/Audit';
 import { Costing } from './pages/Costing';
 import { Accounts } from './pages/Accounts';
 import { Bible } from './pages/Bible';
+import { Phone } from './phone/Phone';
+import { cachedMe } from './phone/me';
 import { Menu } from './components/Dropdown';
 
 export type CompanyFilter = 'all' | 'lanlink' | 'goconnect';
@@ -41,7 +43,11 @@ export function App() {
   useEffect(() => {
     const load = () => {
       if (!token.get()) { setMe(null); setChecked(true); return; }
-      api<Me>('GET', '/api/me').then(setMe, () => setMe(null)).finally(() => setChecked(true));
+      api<Me>('GET', '/api/me').then(
+        (m) => { cachedMe.set(m); setMe(m); },
+        // No connection: a technician carries on with what is on the phone. (A refused sign-in clears the token.)
+        () => setMe(token.get() ? cachedMe.get() : null),
+      ).finally(() => setChecked(true));
     };
     load();
     addEventListener('jobcarder:signed-out', load);
@@ -53,10 +59,7 @@ export function App() {
   setCurrentMe(me);
   if (!checked) return null;
   if (!me) return <Login onIn={setMe} />;
-  if (me.role === 'tech') {
-    return <main className="pad"><h1>Hi {me.name}</h1><p>The technician app is coming in the next stage. For now, please use this on the office computer.</p>
-      <button onClick={() => { token.clear(); setMe(null); }}>Sign out</button></main>;
-  }
+  if (me.role === 'tech') return <Phone key={me.id} me={me} hash={hash} onSignOut={() => { token.clear(); setMe(null); }} />;
 
   const [section, id] = hash.split('/').filter(Boolean);
   if (section === 'print' && id) return <Print id={id} />;

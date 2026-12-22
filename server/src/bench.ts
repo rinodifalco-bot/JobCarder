@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { tx, type Db, type Q } from './db.js';
 import { addAuditRules, writeAudit } from './audit.js';
-import { addEvent, addOfficeNote, addOfficeParts, HttpError, lockCard, type Actor } from './jobs.js';
+import { addEvent, addOfficeNote, addOfficeParts, HttpError, lockCard, type Actor, notify } from './jobs.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import type { Guards } from './perms.js';
 import { activeLists } from './lists.js';
@@ -49,6 +49,7 @@ async function take(q: Q, actor: Actor, card: any) {
   if (actor.role !== 'tech') return; // office staff at the bench don't take jobs over
   await q.query('UPDATE job_cards SET assigned_to = $2, updated_at = now() WHERE id = $1', [card.id, actor.id]);
   await addEvent(q, { jobId: card.id, kind: 'bench_take', summary: `${actor.name} took the job at the workshop bench`, actorId: actor.id, data: { to: actor.id, from: card.assigned_to } });
+  if (card.sent_at) await notify(q, card.id, [card.assigned_to]); // it leaves the previous technician's phone
 }
 
 async function stopTimer(q: Q, userId: string) {

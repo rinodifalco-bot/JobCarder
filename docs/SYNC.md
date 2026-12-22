@@ -37,19 +37,29 @@ The server, in order:
 
 1. **Applies the ops** one by one, each in its own transaction, and answers per op: `applied`, `duplicate` (already
    had it), `retry` (can't apply yet, keep it, e.g. a signature whose image hasn't uploaded) or `rejected` (never will
-   apply, e.g. a job that was never assigned to this technician).
+   apply, e.g. a job that was never assigned to this technician). A rejected op stays visible on the phone, with the
+   reason, until the technician clears it. An op the server fails on answers `retry` and doesn't hold up the rest.
 2. **Records the receipts.** A receipt means "this phone has stored version N of this card". The first receipt moves
    the card from *Sent* to *On phone*.
 3. **Returns everything that changed** for this technician since `cursor`, using the `change_log` table: one row is
    written for every change that a technician should hear about. Cards that are no longer theirs (reassigned, cancelled or deleted in the office) come back in
-   `removed`. Updates the phone already queued for such a card are still accepted, so no work is lost. Results are paged (`hasMore`), and the new cursor never skips a change.
+   `removed`. Updates the phone already queued for such a card are still accepted, so no work is lost. Results are paged (`hasMore`), and the new cursor never skips a change:
+   changes for one person are numbered under a lock, so they become visible in order. If the phone's cursor is ahead of
+   the server (restored from a backup) the answer has `reset: true` and the phone fetches everything again.
 
 Photos and signatures are uploaded separately with `PUT /api/sync/attachments/:id`, where the id is made on the phone,
 so a retried upload is stored once.
+
+On the phone, each round sends signatures first, then ops and receipts, then photos one at a time with a sync between
+them, so slow photos never hold up a status change or a new job. Only a proper answer from the server counts as
+delivered; a Wi-Fi hotspot's sign-in page doesn't.
 
 ## Where it lives in the code
 
 - `server/src/sync.ts`: op validation, `applyOp`, receipts, pull, attachments
 - `server/src/jobs.ts`: card creation, sending, editing, reassigning, traffic-light rules
 - `server/migrations/001_init.sql`: tables, with comments on what each is for
+- `web/src/phone/store.ts`: what the phone keeps (IndexedDB, one database per technician)
+- `web/src/phone/engine.ts`: the phone's queue and sync loop
+- `server/test/phone-app.test.ts`: the real phone engine against the real server, with failing connections
 - `server/test/sync.test.ts`: the rules above, tested with a simulated phone

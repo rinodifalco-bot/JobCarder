@@ -51,6 +51,7 @@ export const SyncRequestSchema = z.object({
  */
 export type OpOutcome = { opId: string; outcome: 'applied' | 'duplicate' | 'retry' | 'rejected'; reason?: string };
 
+const NOT_ASSIGNED = 'This job was never assigned to you';
 const PULL_LIMIT = 200;
 /** Signed cards drop off the phone a week after sign-off. */
 const KEEP_SIGNED_DAYS = 7;
@@ -87,7 +88,11 @@ export async function applyOp(db: Db, actor: Actor, deviceId: string, raw: unkno
   try {
     return await tx(db, async (q) => {
       const seen = await q.query('SELECT outcome FROM applied_ops WHERE op_id = $1', [env.opId]);
-      if (seen.rowCount) return { opId: env.opId, outcome: 'duplicate' as const };
+      if (seen.rowCount) {
+        // If the first answer was lost, a refused update must be reported as refused again, not as delivered.
+        if (seen.rows[0].outcome !== 'applied') return { opId: env.opId, outcome: 'rejected' as const, reason: NOT_ASSIGNED };
+        return { opId: env.opId, outcome: 'duplicate' as const };
+      }
 
       const card = await lockCard(q, env.jobId).catch(() => null);
       const record = async (outcome: string) =>
@@ -99,7 +104,7 @@ export async function applyOp(db: Db, actor: Actor, deviceId: string, raw: unkno
       }
       if (!(await mayWrite(q, actor, card))) {
         await record('rejected:not_assigned');
-        return { opId: env.opId, outcome: 'rejected' as const, reason: 'This job was never assigned to you' };
+        return { opId: env.opId, outcome: 'rejected' as const, reason: NOT_ASSIGNED };
       }
 
       const t = env.clientTime;
@@ -161,7 +166,9 @@ export async function applyOp(db: Db, actor: Actor, deviceId: string, raw: unkno
     });
   } catch (e: any) {
     if (e?.code === '23505') return { opId: env.opId, outcome: 'duplicate' }; // raced with a parallel retry
-    throw e;
+    // One update the server can't handle must not hold up the others behind it. The phone keeps it and tries again.
+    console.error(`sync: op ${env.opId} (${env.op.kind}) failed`, e);
+    return { opId: env.opId, outcome: 'retry', reason: 'The server could not save this yet' };
   }
 }
 
@@ -184,7 +191,11 @@ export async function recordReceipts(db: Db, actor: Actor, deviceId: string, rec
   }
 }
 
-export async function pull(q: Q, actor: Actor, cursor: number) {
+export async function pull(q: Q, actor: Actor, from: number) {
+  // A cursor ahead of the server means the server was restored from a backup: the phone must fetch everything again.
+  const m = await q.query('SELECT COALESCE(max(seq), 0) AS m FROM change_log WHERE user_id = $1', [actor.id]);
+  const reset = from > Number(m.rows[0].m);
+  const cursor = reset ? 0 : from;
   const rows = (
     await q.query(
       `SELECT job_id, max(seq) AS seq FROM change_log WHERE user_id = $1 AND seq > $2
@@ -194,13 +205,8 @@ export async function pull(q: Q, actor: Actor, cursor: number) {
   ).rows;
   const hasMore = rows.length > PULL_LIMIT;
   const batch = rows.slice(0, PULL_LIMIT);
-  // With the page cut, the safe new cursor is the highest seq we actually returned.
-  let next = cursor;
-  if (hasMore) next = Number(batch[batch.length - 1].seq);
-  else {
-    const m = await q.query('SELECT COALESCE(max(seq), 0) AS m FROM change_log WHERE user_id = $1', [actor.id]);
-    next = Math.max(cursor, Number(m.rows[0].m));
-  }
+  // Only ever move to the highest change actually returned, so one that lands meanwhile is picked up next time.
+  const next = batch.length ? Number(batch[batch.length - 1].seq) : cursor;
   const cards = [];
   const removed: string[] = [];
   for (const r of batch) {
@@ -209,7 +215,7 @@ export async function pull(q: Q, actor: Actor, cursor: number) {
     if (!c || c.deleted_at || c.assigned_to !== actor.id || c.status === 'draft' || c.status === 'cancelled' || old) removed.push(r.job_id);
     else cards.push(await cardForPhone(q, r.job_id));
   }
-  return { cursor: next, hasMore, cards, removed };
+  return { cursor: next, hasMore, cards, removed, reset };
 }
 
 export async function handleSync(db: Db, actor: Actor, body: unknown, ua?: string) {
