@@ -279,7 +279,9 @@ export async function cardForPhone(q: Q, id: string) {
     )
   ).rows[0];
   return {
-    delivery: d ? { ...d, type: c.delivery_type, make: c.item_make, model: c.item_model, accessories: c.item_accessories, condition: c.item_condition, vendorRef: c.vendor_ref } : null,
+    delivery: d ? { ...d, type: c.delivery_type, make: c.item_make, model: c.item_model, accessories: c.item_accessories, condition: c.item_condition, vendorRef: c.vendor_ref,
+      // Left out if the address was changed since.
+      mapAddress: c.map_address && c.site_address?.endsWith(c.map_address) ? c.map_address : null } : null,
     id: c.id, version: c.version, jobNo: c.job_no, companyId: c.company_id, companyName: co.rows[0]?.name, brandColor: co.rows[0]?.brand_color,
     kind: c.kind, status: c.status, customerName: c.customer_name, siteAddress: c.site_address, contactName: c.contact_name,
     contactPhone: c.contact_phone, jobType: c.job_type, description: c.description, priority: c.priority, dueAt: c.due_at,

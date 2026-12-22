@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, type Me } from '../api';
 import { localToIso } from '../format';
 import type { Supplier } from '../pages/Suppliers';
+import { AddressFields, blankPlace, placeOf } from './AddressFields';
 import { PersonOptions, type Person } from './DeliveryList';
 import { Combo, MultiCombo, useLists } from './Pick';
 
@@ -15,7 +16,7 @@ export function SendOut({ c, type, me, people, onDone, onClose }: { c: Item; typ
   const deliver = type === 'deliver';
   const L = useLists();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [s, setS] = useState({ name: c.repair_vendor ?? '', contactName: '', phone: '', address: '' });
+  const [s, setS] = useState({ name: c.repair_vendor ?? '', contactName: '', phone: '', place: blankPlace });
   const [f, setF] = useState({
     assignedTo: '', requestedBy: me.id, due: '', vendorRef: c.vendor_ref ?? '', note: '', accessories: c.item_accessories ?? '', condition: c.item_condition ?? '',
     description: deliver ? [c.description, c.fault_found && `Found so far: ${c.fault_found}`].filter(Boolean).join('\n') : 'Collect the repaired item. Check that everything that went along comes back.',
@@ -26,14 +27,14 @@ export function SendOut({ c, type, me, people, onDone, onClose }: { c: Item; typ
   const pick = (name: string, list = suppliers) => {
     const x = known(name, list);
     setS((old) => {
-      if (x) return { name, contactName: x.contact_name ?? '', phone: x.phone ?? '', address: x.address ?? '' };
+      if (x) return { name, contactName: x.contact_name ?? '', phone: x.phone ?? '', place: placeOf(x) };
       // Typing over a saved supplier must not leave the old one's address behind.
-      return known(old.name, list) ? { name, contactName: '', phone: '', address: '' } : { ...old, name };
+      return known(old.name, list) ? { name, contactName: '', phone: '', place: blankPlace } : { ...old, name };
     });
   };
   useEffect(() => { api<Supplier[]>('GET', '/api/suppliers').then((x) => { setSuppliers(x); if (c.repair_vendor) pick(c.repair_vendor, x); }, (e) => setErr(e.message)); }, []);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const setSup = (k: keyof typeof s) => (e: { target: { value: string } }) => setS({ ...s, [k]: e.target.value });
+  const setSup = (k: 'contactName' | 'phone') => (e: { target: { value: string } }) => setS({ ...s, [k]: e.target.value });
   const person = people.find((p) => p.id === f.assignedTo)?.name ?? null;
 
   return (
@@ -51,9 +52,9 @@ export function SendOut({ c, type, me, people, onDone, onClose }: { c: Item; typ
       <div className="grid2">
         <Combo id="wv" label="Supplier" placeholder="Choose or type a new one" value={s.name} onChange={pick} options={suppliers.map((x) => ({ value: x.name, hint: x.phone }))} required />
         <div><label htmlFor="wsp">Supplier's telephone</label><input id="wsp" inputMode="tel" value={s.phone} onChange={setSup('phone')} required /></div>
-        <div><label htmlFor="wsa">Supplier's address</label><input id="wsa" value={s.address} onChange={setSup('address')} required /></div>
         <div><label htmlFor="wsc">Contact person</label><input id="wsc" value={s.contactName} onChange={setSup('contactName')} /></div>
       </div>
+      <AddressFields id="wsa" value={s.place} onChange={(up) => setS((old) => ({ ...old, place: up(old.place) }))} required />
       <p className="small mute">{s.name.trim() && !known(s.name) ? 'New supplier: saved for next time.' : 'Changes here are for this note. Change the saved details under Contacts & parts > Suppliers.'}</p>
       <div className="grid2">
         <div><label htmlFor="wda">{deliver ? 'Who takes it' : 'Who collects it'}</label>

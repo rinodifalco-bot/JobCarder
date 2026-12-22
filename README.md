@@ -58,12 +58,14 @@ mode with the job open, add a note and a photo, and switch it back.
 ## Suppliers, deliveries and collections
 
 - **Suppliers** (Contacts & parts > Suppliers) hold the address, telephone number and contact person. A new one typed
-  while sending an item out is saved there.
+  while sending an item out is saved there. The address has its own boxes for street number, street, unit, suburb, town and
+  postal code. With a Google key on the server ([how to](docs/SELF-HOSTING.md#looking-up-addresses-on-google-optional)) it
+  can be looked up while typing.
 - **Sending an item out** makes a delivery note to print (`LL-1042-D1`): supplier, who asked for it, driver, equipment,
   fault, accessories, warranty, existing damage and condition photos, with lines to sign. The QR code is the job number.
 - **On the phone:** a delivery given to a driver or technician shows up between their jobs. They take photos, and the
   receiver signs on the phone; name, signature, time and photos show on the workshop job. **Arrange collection** does the
-  same for fetching it (`LL-1042-C1`). The office still marks the item "Back from supplier" when it arrives.
+  same for fetching it (`LL-1042-C1`). **Go with Waze** and **Go with Google Maps** open the address in that app, on jobs too. The office still marks the item "Back from supplier" when it arrives.
 - **Without a phone:** leave it on paper and use "Paper note is signed" when the signed copy comes back.
 - Cancelling a delivery that has not left puts the item back to its previous workshop status.
 

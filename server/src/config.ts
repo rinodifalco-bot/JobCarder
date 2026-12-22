@@ -7,6 +7,8 @@ export interface Config {
   dataDir: string;
   webDir: string | null;
   publicUrl: string;
+  /** For looking up addresses. Optional. */
+  googleMapsKey?: string;
 }
 
 export function loadConfig(env = process.env): Config {
@@ -21,5 +23,6 @@ export function loadConfig(env = process.env): Config {
     dataDir: path.resolve(env.DATA_DIR ?? './data'),
     webDir: env.WEB_DIR ? path.resolve(env.WEB_DIR) : null,
     publicUrl: env.PUBLIC_URL ?? 'http://localhost:8080',
+    googleMapsKey: env.GOOGLE_MAPS_API_KEY?.trim() || undefined,
   };
 }

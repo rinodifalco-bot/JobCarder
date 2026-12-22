@@ -8,7 +8,7 @@ export type Status = 'draft' | 'sent' | 'received' | 'opened' | 'started' | 'don
 /** For a delivery or collection. The card's customer, contact and address are then the supplier's. */
 export interface DeliveryInfo {
   type: 'deliver' | 'collect'; parentNo: string; requestedBy: string | null; requestedByPhone: string | null; make: string | null; model: string | null;
-  accessories: string | null; condition: string | null; vendorRef: string | null; itemPhotos: { id: string; tag: string | null; taken_at: string }[];
+  accessories: string | null; condition: string | null; vendorRef: string | null; mapAddress?: string | null; itemPhotos: { id: string; tag: string | null; taken_at: string }[];
 }
 
 export interface Card {

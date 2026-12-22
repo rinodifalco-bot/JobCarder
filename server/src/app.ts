@@ -4,6 +4,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import fastifyStatic from '@fastify/static';
 import { z, ZodError } from 'zod';
+import { registerAddress } from './address.js';
 import type { Config } from './config.js';
 import { tx, type Db } from './db.js';
 import { addEvent, cancelCard, createCard, HttpError, lockCard, markDoneInOffice, notify, onPhone, ragFor, sendCard, updateCard, type Actor } from './jobs.js';
@@ -424,6 +425,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerBible(app, db, guards);
   await registerBench(app, db, guards);
   await registerDeliveries(app, db, guards);
+  registerAddress(app, cfg, guards);
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

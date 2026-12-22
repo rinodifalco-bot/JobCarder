@@ -23,9 +23,11 @@ export function splitChoices(text: string, options: string[]) {
  * A text box with an arrow that opens a list of choices. Anything else can still be typed.
  * With `multi`, picking adds or removes a choice and the text holds them all, separated by commas.
  */
-export function DropInput({ value, onChange, options, multi, id, label, placeholder, required, readOnly, inputMode, className, onEnter }: {
+export function DropInput({ value, onChange, options, multi, id, label, placeholder, required, readOnly, inputMode, className, onEnter, onPick, footer }: {
   value: string; onChange: (v: string) => void; options: Option[]; multi?: boolean; id?: string; label?: string; placeholder?: string;
   required?: boolean; readOnly?: boolean; inputMode?: 'text' | 'decimal' | 'tel'; className?: string; onEnter?: () => void;
+  /** For choices looked up elsewhere: they are shown as they come, and picking one calls this instead of filling in the text. */
+  onPick?: (o: Option) => void; footer?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -40,13 +42,14 @@ export function DropInput({ value, onChange, options, multi, id, label, placehol
   const isPicked = (o: Option) => picked.some((p) => same(p, valueOf(o)));
   // Opening shows every choice, also when something is filled in already. Typing narrows the list.
   const words = value.trim().toLowerCase();
-  const shown = (typed && !multi && words ? options.filter((o) => `${valueOf(o)} ${hintOf(o)}`.toLowerCase().includes(words)) : options).slice(0, 200);
+  const shown = (typed && !multi && !onPick && words ? options.filter((o) => `${valueOf(o)} ${hintOf(o)}`.toLowerCase().includes(words)) : options).slice(0, 200);
   const visible = open && shown.length > 0;
 
   const show = () => { if (!readOnly && !open) { setTyped(false); setAt(-1); setOpen(true); } };
   const pick = (o: Option) => {
     const v = valueOf(o);
-    if (multi) onChange((isPicked(o) ? picked.filter((p) => !same(p, v)) : [...picked, v]).join(', '));
+    if (onPick) { setOpen(false); onPick(o); }
+    else if (multi) onChange((isPicked(o) ? picked.filter((p) => !same(p, v)) : [...picked, v]).join(', '));
     else { onChange(v); setOpen(false); }
   };
 
@@ -104,6 +107,7 @@ export function DropInput({ value, onChange, options, multi, id, label, placehol
               <span>{valueOf(o)}{hintOf(o) && <span className="mute small"> · {hintOf(o)}</span>}</span>
             </li>
           ))}
+          {footer && <li role="presentation" className="foot">{footer}</li>}
         </ul>
       )}
     </div>
