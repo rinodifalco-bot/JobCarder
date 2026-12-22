@@ -9,7 +9,7 @@ export const WORKSHOP_STATUSES = ['booked_in', 'diagnosing', 'awaiting_parts', '
 export type WorkshopStatus = (typeof WORKSHOP_STATUSES)[number];
 export const WORKSHOP_LABEL: Record<WorkshopStatus, string> = {
   booked_in: 'Booked in', diagnosing: 'Diagnosing', awaiting_parts: 'Waiting for parts', in_repair: 'In repair',
-  sent_out: 'Sent out for repair', back_from_vendor: 'Back from repair shop', ready: 'Ready for collection', collected: 'Collected',
+  sent_out: 'Sent out for repair', back_from_vendor: 'Back from supplier', ready: 'Ready for collection', collected: 'Collected',
 };
 /** The card's main status follows the workshop status, so lists, dashboard and reports treat both kinds of job alike. */
 const MAIN: Record<WorkshopStatus, Status> = {
@@ -40,7 +40,7 @@ export async function changeWorkshopStatus(q: Q, actor: Actor, id: string, b: z.
   const card = await lockCard(q, id);
   if (card.kind !== 'workshop') throw new HttpError(400, 'This is not a workshop job');
   if (card.status === 'cancelled') throw new HttpError(400, 'This job card is cancelled');
-  if (b.status === 'sent_out' && !b.vendor && !card.repair_vendor) throw new HttpError(400, 'Say which repair shop it is going to');
+  if (b.status === 'sent_out' && !b.vendor && !card.repair_vendor) throw new HttpError(400, 'Say which supplier it is going to');
   if (b.status === 'collected' && !b.collectedBy) throw new HttpError(400, 'Enter the name of the person collecting it');
 
   const stamp: Partial<Record<WorkshopStatus, string>> = { sent_out: 'sent_out_at', back_from_vendor: 'returned_at', ready: 'ready_at', collected: 'collected_at' };

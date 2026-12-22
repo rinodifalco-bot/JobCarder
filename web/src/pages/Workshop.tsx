@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, can, uploadPhoto } from '../api';
+import { PhotoButtons } from '../components/PhotoButtons';
 import { Combo, MultiCombo, TextPick, useLists, useModels, Warranty } from '../components/Pick';
 import type { CompanyFilter } from '../App';
 import { companyShort, dayhm, isoToLocal, localToIso } from '../format';
@@ -8,12 +9,12 @@ import type { CardRow } from './Jobs';
 
 export const WS_LABEL: Record<string, string> = {
   booked_in: 'Booked in', diagnosing: 'Diagnosing', awaiting_parts: 'Waiting for parts', in_repair: 'In repair',
-  sent_out: 'Sent out for repair', back_from_vendor: 'Back from repair shop', ready: 'Ready for collection', collected: 'Collected',
+  sent_out: 'Sent out for repair', back_from_vendor: 'Back from supplier', ready: 'Ready for collection', collected: 'Collected',
 };
 const COLS: [string, string, string[]][] = [
   ['in', 'Booked in', ['booked_in']],
   ['repair', 'In repair', ['diagnosing', 'awaiting_parts', 'in_repair', 'back_from_vendor']],
-  ['out', 'At a repair shop', ['sent_out']],
+  ['out', 'At a supplier', ['sent_out']],
   ['ready', 'Ready for collection', ['ready']],
 ];
 
@@ -145,8 +146,7 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
         <MultiCombo id="bcd" label="Condition when booked in" placeholder="Tick or type" value={f.itemCondition} onChange={(v) => setF({ ...f, itemCondition: v })} options={L.condition ?? []} />
         <span className="lbl">Photos of its condition</span>
         <div className="photoPick">
-          <label className="btn" htmlFor="bph">Take or choose photos</label>
-          <input id="bph" type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { setPhotos([...photos, ...Array.from(e.target.files ?? [])]); e.target.value = ''; }} />
+          <PhotoButtons onFiles={(files) => setPhotos((p) => [...p, ...files])} />
           <div className="thumbs">{thumbs.map((t, i) => <img key={t} src={t} alt={`Condition photo ${i + 1}`} />)}</div>
           {photos.length > 0 && <button type="button" className="sm" onClick={() => setPhotos([])}>Clear photos</button>}
         </div>

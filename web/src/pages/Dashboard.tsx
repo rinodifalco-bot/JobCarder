@@ -5,7 +5,7 @@ import { ago, companyShort, hm, isOnline, STATUS_LABEL } from '../format';
 import { usePoll } from '../usePoll';
 
 interface Dash {
-  cards: { id: string; job_no: string; company_id: string; customer_name: string; status: string; tech_name: string | null; assigned_to: string | null; rag: 'red' | 'amber' | 'green' | 'grey'; reason: string }[];
+  cards: { id: string; job_no: string; company_id: string; parent_id: string | null; customer_name: string; status: string; tech_name: string | null; assigned_to: string | null; rag: 'red' | 'amber' | 'green' | 'grey'; reason: string }[];
   techs: { id: string; name: string; last_seen_at: string | null }[];
   signedToday: number;
 }
@@ -24,9 +24,9 @@ export function Dashboard({ co }: { co: CompanyFilter }) {
     <div className={`col ${k}`}>
       <h2>{title}<span>{by(k).length}</span></h2>
       {by(k).map((c) => (
-        <a key={c.id} className="dcard" href={`#/jobs/${c.id}`}>
+        <a key={c.id} className="dcard" href={`#/jobs/${c.parent_id ?? c.id}`}>
           <b>{c.customer_name}</b> <span className={`chip ${c.company_id}`}>{companyShort(c.company_id)}</span>
-          <br />{c.job_no} · {c.tech_name ?? 'Unassigned'} · {STATUS_LABEL[c.status]}
+          <br />{c.job_no} · {c.tech_name ?? (c.parent_id ? 'On paper' : 'Unassigned')} · {STATUS_LABEL[c.status]}
           <span className="why">{c.reason}</span>
         </a>
       ))}

@@ -11,6 +11,9 @@ import { Settings } from './pages/Settings';
 import { Print } from './pages/Print';
 import { Workshop } from './pages/Workshop';
 import { Label } from './pages/Label';
+import { Deliveries } from './pages/Deliveries';
+import { DeliveryNote } from './pages/DeliveryNote';
+import { Suppliers } from './pages/Suppliers';
 import { Reports } from './pages/Reports';
 import { Audit } from './pages/Audit';
 import { Costing } from './pages/Costing';
@@ -59,15 +62,16 @@ export function App() {
   setCurrentMe(me);
   if (!checked) return null;
   if (!me) return <Login onIn={setMe} />;
-  if (me.role === 'tech') return <Phone key={me.id} me={me} hash={hash} onSignOut={() => { token.clear(); setMe(null); }} />;
+  if (me.role === 'tech' || me.role === 'driver') return <Phone key={me.id} me={me} hash={hash} onSignOut={() => { token.clear(); setMe(null); }} />;
 
   const [section, id] = hash.split('/').filter(Boolean);
   if (section === 'print' && id) return <Print id={id} />;
   if (section === 'label' && id) return <Label id={id} />;
+  if (section === 'delivery' && id) return <DeliveryNote id={id} />;
   type Link = [string, string];
   const groups: [string, (false | Link)[]][] = [
-    ['Jobs', [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['bible', 'Workshop bible'], ['dashboard', 'Dashboard']]],
-    ['Customers & parts', [['customers', 'Customers'], ['parts', 'Parts and job kits']]],
+    ['Jobs', [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['deliveries', 'Deliveries'], ['bible', 'Workshop bible'], ['dashboard', 'Dashboard']]],
+    ['Contacts & parts', [['customers', 'Customers'], ['suppliers', 'Suppliers'], ['parts', 'Parts and job kits']]],
     ['Accounts & reports', [(can('costing.edit') || can('accounts.capture')) && ['accounts', 'Accounts'], can('reports.view') && ['reports', 'Reports']]],
     ['Admin', [['team', 'Team'], can('settings.manage') && ['settings', 'Settings'], can('audit.view') && ['audit', 'Audit log']]],
   ];
@@ -90,7 +94,7 @@ export function App() {
           <Menu label={me.name} className="last"><button type="button" onClick={() => { token.clear(); setMe(null); }}>Sign out</button></Menu>
         </nav>
       </header>
-      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : section === 'costing' && id ? <Costing id={id} /> : section === 'accounts' ? <Accounts co={co} /> : section === 'bible' ? <Bible /> : <Jobs co={co} selected={id ?? null} me={me} />}
+      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : section === 'costing' && id ? <Costing id={id} /> : section === 'accounts' ? <Accounts co={co} /> : section === 'bible' ? <Bible /> : section === 'deliveries' ? <Deliveries co={co} /> : section === 'suppliers' ? <Suppliers /> : <Jobs co={co} selected={id ?? null} me={me} />}
     </>
   );
 }

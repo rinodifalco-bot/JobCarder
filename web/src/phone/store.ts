@@ -5,8 +5,15 @@
 
 export type Status = 'draft' | 'sent' | 'received' | 'opened' | 'started' | 'done' | 'signed' | 'cancelled';
 
+/** For a delivery or collection. The card's customer, contact and address are then the supplier's. */
+export interface DeliveryInfo {
+  type: 'deliver' | 'collect'; parentNo: string; requestedBy: string | null; requestedByPhone: string | null; make: string | null; model: string | null;
+  accessories: string | null; condition: string | null; vendorRef: string | null; itemPhotos: { id: string; tag: string | null; taken_at: string }[];
+}
+
 export interface Card {
-  id: string; version: number; jobNo: string; companyId: string; companyName: string; brandColor: string; kind: 'onsite' | 'workshop'; status: Status;
+  delivery?: DeliveryInfo | null; // not on cards stored by an older version of the app
+  id: string; version: number; jobNo: string; companyId: string; companyName: string; brandColor: string; kind: 'onsite' | 'workshop' | 'delivery'; status: Status;
   customerName: string; siteAddress: string | null; contactName: string | null; contactPhone: string | null; jobType: string | null;
   description: string; priority: string; dueAt: string | null; itemDescription: string | null; itemSerial: string | null;
   signedByName: string | null; signedAt?: string | null; underWarranty: boolean | null;

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { imageUrl, type Me } from '../api';
 import { DropInput } from '../components/Dropdown';
+import { PhotoButton } from '../components/PhotoButtons';
 import { dayhm, STATUS_LABEL } from '../format';
 import { shrinkPhoto } from '../photo';
 import { atLeast, type Engine, type JobView } from './engine';
@@ -9,32 +10,26 @@ import type { Op } from './store';
 
 const TAGS = ['Before', 'During', 'After', 'Damage found'];
 
-export function Job({ job: j, engine, me }: { job: JobView; engine: Engine; me: Me }) {
-  // What is typed survives the browser closing the page, which Android may do while the camera is open.
-  const draftKey = `jobcarder.draft.${j.id}`;
-  const [note, setNoteState] = useState(() => localStorage.getItem(draftKey) ?? '');
-  const setNote = (v: string) => { setNoteState(v); if (v) localStorage.setItem(draftKey, v); else localStorage.removeItem(draftKey); };
-  const [tag, setTag] = useState('');
+/** What is typed survives the browser closing the page, which Android may do while the camera is open. */
+export function useDraftNote(jobId: string) {
+  const key = `jobcarder.draft.${jobId}`;
+  const [note, set] = useState(() => localStorage.getItem(key) ?? '');
+  return [note, (v: string) => { set(v); if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); }] as const;
+}
+
+/** Saving updates and photos on the phone, and telling the office the card was seen. */
+export function useJobActions(j: JobView, engine: Engine, me: Me) {
   const [err, setErr] = useState('');
   const [photoBusy, setPhotoBusy] = useState('');
-  const [finishing, setFinishing] = useState(false);
-  const [signing, setSigning] = useState(false);
-  const started = atLeast(j.status, 'started');
-  const done = atLeast(j.status, 'done');
-  const workshop = j.kind === 'workshop';
-  const photoTag = tag || (started ? 'After' : 'Before');
-
   // "Opened" tells the office the technician has seen the job.
   const isNew = !atLeast(j.status, 'opened');
   const opened = useRef(false);
   useEffect(() => { if (isNew && !opened.current) { opened.current = true; engine.act(j, { kind: 'open' }).catch(() => {}); } }, [isNew]);
-
   const act = async (...ops: Op[]) => {
     setErr('');
     try { await engine.act(j, ...ops); return true; } catch { setErr('The phone could not save this. Check that it has free space, then try again.'); return false; }
   };
-  const noteOps = (): Op[] => (note.trim() ? [{ kind: 'note', text: note.trim() }] : []);
-  const addPhotos = async (files: File[], fromCamera: boolean) => {
+  const addPhotos = async (files: File[], fromCamera: boolean, photoTag: string) => {
     setErr('');
     let bad = 0;
     for (const [i, f] of files.entries()) {
@@ -46,8 +41,27 @@ export function Job({ job: j, engine, me }: { job: JobView; engine: Engine; me: 
     setPhotoBusy('');
     if (bad) setErr(`${bad} photo${bad > 1 ? 's' : ''} could not be saved. Try again, or take ${bad > 1 ? 'them' : 'it'} with the camera button.`);
   };
+  return { act, addPhotos, err, photoBusy };
+}
 
-  if (signing) return <Sign j={j} engine={engine} onClose={() => setSigning(false)} />;
+export function Job({ job: j, engine, me }: { job: JobView; engine: Engine; me: Me }) {
+  const [note, setNote] = useDraftNote(j.id);
+  const [tag, setTag] = useState('');
+  const { act, addPhotos, err, photoBusy } = useJobActions(j, engine, me);
+  const [finishing, setFinishing] = useState(false);
+  const [signing, setSigning] = useState(false);
+  const started = atLeast(j.status, 'started');
+  const done = atLeast(j.status, 'done');
+  const workshop = j.kind === 'workshop';
+  const photoTag = tag || (started ? 'After' : 'Before');
+
+  const noteOps = (): Op[] => (note.trim() ? [{ kind: 'note', text: note.trim() }] : []);
+  if (signing) return (
+    <Sign j={j} engine={engine} title="Please sign for this work" onClose={() => setSigning(false)}>
+      <p className="pre phDesc">{j.description}</p>
+      {j.parts.length > 0 && <p>Parts used: {j.parts.map((p) => `${p.name} × ${p.qty}`).join(', ')}</p>}
+    </Sign>
+  );
   const photos = j.attachments.filter((a) => a.kind === 'photo');
   const signature = j.attachments.find((a) => a.kind === 'signature');
   return (
@@ -58,12 +72,7 @@ export function Job({ job: j, engine, me }: { job: JobView; engine: Engine; me: 
         <h1>{j.customerName}</h1>
         <p>{j.jobNo} · <b>{STATUS_LABEL[j.status]}</b>{j.dueAt && ` · due ${dayhm(j.dueAt)}`}{['high', 'urgent'].includes(j.priority) && <b className="err"> · {j.priority === 'urgent' ? 'Urgent' : 'High priority'}</b>}</p>
       </div>
-      {(j.contactPhone || j.siteAddress) && (
-        <div className="phLinks">
-          {j.contactPhone && <a className="btn" href={`tel:${j.contactPhone.replace(/[^\d+]/g, '')}`}>Call {j.contactName || j.contactPhone}</a>}
-          {j.siteAddress && !workshop && <a className="btn" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.siteAddress)}`}>Directions</a>}
-        </div>
-      )}
+      <DirectionsAndCall j={j} />
       {j.siteAddress && <p className="mute">{j.siteAddress}</p>}
       {workshop && <p><b>{j.itemDescription}</b>{j.itemSerial && ` · serial ${j.itemSerial}`}</p>}
       {j.underWarranty && <p><span className="chip wty">Under warranty</span></p>}
@@ -79,24 +88,15 @@ export function Job({ job: j, engine, me }: { job: JobView; engine: Engine; me: 
           <label htmlFor="pt">What does the photo show?</label>
           <select id="pt" value={photoTag} onChange={(e) => setTag(e.target.value)}>{TAGS.map((t) => <option key={t}>{t}</option>)}</select>
           <div className="phTwo">
-            <PhotoButton label="Take photo" camera disabled={!!photoBusy} onFiles={(f) => addPhotos(f, true)} />
-            <PhotoButton label="From gallery" disabled={!!photoBusy} onFiles={(f) => addPhotos(f, false)} />
+            <PhotoButton label="Take photo" camera className="pri" disabled={!!photoBusy} onFiles={(f) => addPhotos(f, true, photoTag)} />
+            <PhotoButton label="From gallery" disabled={!!photoBusy} onFiles={(f) => addPhotos(f, false, photoTag)} />
           </div>
           {photoBusy && <p className="mute" role="status">{photoBusy}</p>}
         </>
       )}
       {photos.length ? <div className="photos phPhotos">{photos.map((p) => <Picture key={p.id} a={p} engine={engine} label={`${p.tag ?? 'Photo'} · ${dayhm(p.taken_at)}`} />)}</div> : <p className="mute">No photos yet.</p>}
 
-      <h2>Notes</h2>
-      {j.notes.length > 0 && <ul className="phList">{j.notes.map((n) => (
-        <li key={n.id}><span className="pre">{n.body}</span><span className="mute">{n.author} · {dayhm(n.written_at)}{n.internal && ' · internal, not for the customer'}</span>{n.waiting && <span className="phWaiting">Not sent yet</span>}</li>
-      ))}</ul>}
-      {j.status !== 'signed' && (
-        <>
-          <textarea aria-label="Add a note" rows={3} maxLength={5000} placeholder="What did you find, and what did you do?" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="phBig" disabled={!note.trim()} onClick={async () => { if (await act(...noteOps())) setNote(''); }}>Save note</button>
-        </>
-      )}
+      <Notes j={j} note={note} setNote={setNote} act={act} placeholder="What did you find, and what did you do?" />
 
       {j.parts.length > 0 && <><h2>Parts</h2><ul className="phList">{j.parts.map((p) => <li key={p.id}>{p.name} × {p.qty}{p.unit && p.unit !== 'each' ? ` ${p.unit}` : ''}</li>)}</ul></>}
 
@@ -114,19 +114,36 @@ export function Job({ job: j, engine, me }: { job: JobView; engine: Engine; me: 
   );
 }
 
-const stampTime = (d: Date) => d.toLocaleString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
-
-/** Opens the phone's own camera app or gallery. (A live camera in the page would need https.) */
-function PhotoButton({ label, camera, disabled, onFiles }: { label: string; camera?: boolean; disabled: boolean; onFiles: (f: File[]) => void }) {
+export function DirectionsAndCall({ j }: { j: JobView }) {
+  if (!j.contactPhone && !j.siteAddress) return null;
   return (
-    <label className={`btn phFile ${camera ? 'pri' : ''}`} aria-disabled={disabled}>{label}
-      <input type="file" accept="image/*" {...(camera ? { capture: 'environment' as const } : { multiple: true })} disabled={disabled}
-        onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) onFiles(f); }} />
-    </label>
+    <div className="phLinks">
+      {j.contactPhone && <a className="btn" href={`tel:${j.contactPhone.replace(/[^\d+]/g, '')}`}>Call {j.contactName || j.contactPhone}</a>}
+      {j.siteAddress && j.kind !== 'workshop' && <a className="btn" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.siteAddress)}`}>Directions</a>}
+    </div>
   );
 }
 
-function Picture({ a, engine, label }: { a: JobView['attachments'][number]; engine: Engine; label: string }) {
+export function Notes({ j, note, setNote, act, placeholder }: { j: JobView; note: string; setNote: (v: string) => void; act: (...ops: Op[]) => Promise<boolean>; placeholder: string }) {
+  return (
+    <>
+      <h2>Notes</h2>
+      {j.notes.length > 0 && <ul className="phList">{j.notes.map((n) => (
+        <li key={n.id}><span className="pre">{n.body}</span><span className="mute">{n.author} · {dayhm(n.written_at)}{n.internal && ' · internal, not for the customer'}</span>{n.waiting && <span className="phWaiting">Not sent yet</span>}</li>
+      ))}</ul>}
+      {j.status !== 'signed' && (
+        <>
+          <textarea aria-label="Add a note" rows={3} maxLength={5000} placeholder={placeholder} value={note} onChange={(e) => setNote(e.target.value)} />
+          <button className="phBig" disabled={!note.trim()} onClick={async () => { if (await act({ kind: 'note', text: note.trim() })) setNote(''); }}>Save note</button>
+        </>
+      )}
+    </>
+  );
+}
+
+const stampTime = (d: Date) => d.toLocaleString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+export function Picture({ a, engine, label }: { a: JobView['attachments'][number]; engine: Engine; label: string }) {
   const [src, setSrc] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   const shown = useRef<string | null>(null);
@@ -153,7 +170,8 @@ function Picture({ a, engine, label }: { a: JobView['attachments'][number]; engi
 }
 
 /** Handed to the customer, so it shows the work and nothing internal. */
-function Sign({ j, engine, onClose }: { j: JobView; engine: Engine; onClose: () => void }) {
+/** The customer, or whoever receives a delivery, signs on this phone. `children` is what they sign for. */
+export function Sign({ j, engine, title, children, onClose }: { j: JobView; engine: Engine; title: string; children: ReactNode; onClose: () => void }) {
   const [name, setName] = useState('');
   const [empty, setEmpty] = useState(true);
   const [err, setErr] = useState('');
@@ -167,9 +185,8 @@ function Sign({ j, engine, onClose }: { j: JobView; engine: Engine; onClose: () 
   return (
     <>
       <button onClick={onClose}>Cancel</button>
-      <div className="phHead"><span className="chip" style={{ background: j.brandColor, color: '#fff' }}>{j.companyName}</span><h1>Please sign for this work</h1><p>{j.jobNo} · {j.customerName}</p></div>
-      <p className="pre phDesc">{j.description}</p>
-      {j.parts.length > 0 && <p>Parts used: {j.parts.map((p) => `${p.name} × ${p.qty}`).join(', ')}</p>}
+      <div className="phHead"><span className="chip" style={{ background: j.brandColor, color: '#fff' }}>{j.companyName}</span><h1>{title}</h1><p>{j.jobNo} · {j.customerName}</p></div>
+      {children}
       <label htmlFor="sn">Your name</label>
       <DropInput id="sn" value={name} onChange={setName} options={j.contactName ? [j.contactName] : []} placeholder="Choose or type your name" />
       <label>Signature</label>

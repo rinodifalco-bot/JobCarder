@@ -11,7 +11,6 @@ export const LISTS = {
   item_make: 'Makes / brands',
   accessory: 'Accessories left with an item',
   condition: 'Condition when booked in',
-  repair_vendor: 'Outside repair shops',
   cancel_reason: 'Reasons for cancelling',
   job_task: 'Common jobs (what needs doing)',
   fault: 'Common faults reported (workshop)',
@@ -48,7 +47,7 @@ export async function registerLists(app: FastifyInstance, db: Db, { office, can 
   app.get('/api/item-models', { preHandler: office }, async () =>
     (await db.query(
       `SELECT min(item_make) AS make, min(item_model) AS model FROM job_cards
-       WHERE item_model <> '' AND deleted_at IS NULL GROUP BY lower(item_make), lower(item_model) ORDER BY count(*) DESC, 2 LIMIT 1000`,
+       WHERE item_model <> '' AND kind <> 'delivery' AND deleted_at IS NULL GROUP BY lower(item_make), lower(item_model) ORDER BY count(*) DESC, 2 LIMIT 1000`,
     )).rows);
 
   /** Everything, including removed choices, for the Settings page. */

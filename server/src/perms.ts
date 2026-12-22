@@ -1,6 +1,7 @@
 import type { preHandlerHookHandler } from 'fastify';
+import type { Role } from './jobs.js';
 
-/** What each person may do in the office app. Technicians only use the phone app. */
+/** What each person may do in the office app. Technicians and drivers only use the phone app. */
 
 export const PERMISSIONS = {
   'cards.create': 'Create job cards and book in workshop items',
@@ -22,10 +23,11 @@ export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 
 /** Used when a person has no custom list. */
-export const ROLE_DEFAULTS: Record<'admin' | 'office' | 'tech', Permission[]> = {
+export const ROLE_DEFAULTS: Record<Role, Permission[]> = {
   admin: ALL_PERMISSIONS,
   office: ALL_PERMISSIONS.filter((p) => !['cards.delete', 'settings.manage', 'users.manage', 'audit.view', 'accounts.capture'].includes(p)),
   tech: [],
+  driver: [],
 };
 
 /** Ready-made sets offered when adding a person. */
@@ -37,9 +39,9 @@ export const PRESETS: { name: string; role: 'admin' | 'office'; permissions: Per
   { name: 'View only', role: 'office', permissions: [] },
 ];
 
-export function effective(role: 'admin' | 'office' | 'tech', custom: string[] | null): Permission[] {
+export function effective(role: Role, custom: string[] | null): Permission[] {
   if (role === 'admin') return ALL_PERMISSIONS; // admins can always do everything, so nobody locks themselves out
-  if (role === 'tech') return [];
+  if (role === 'tech' || role === 'driver') return [];
   if (!custom) return ROLE_DEFAULTS[role];
   return custom.filter((p): p is Permission => p in PERMISSIONS);
 }
@@ -47,6 +49,8 @@ export function effective(role: 'admin' | 'office' | 'tech', custom: string[] | 
 /** Route guards handed to each module. */
 export interface Guards {
   anyone: preHandlerHookHandler;
+  /** Everyone except drivers, who only see their own deliveries. */
+  crew: preHandlerHookHandler;
   office: preHandlerHookHandler;
   can: (perm: Permission) => preHandlerHookHandler;
   /** Allowed if the person has any one of these. */

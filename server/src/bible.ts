@@ -33,7 +33,7 @@ async function search(db: Db, o: SearchOpts) {
                FROM job_notes n LEFT JOIN users a ON a.id = n.author_id WHERE n.job_id = c.id) AS notes,
             ${tsq ? `ts_rank(to_tsvector('simple', ${DOC}), to_tsquery('simple', $1))` : '0'} AS rank
      FROM job_cards c LEFT JOIN users u ON u.id = c.assigned_to
-     WHERE c.deleted_at IS NULL AND c.status IN ('done', 'signed')
+     WHERE c.deleted_at IS NULL AND c.kind <> 'delivery' AND c.status IN ('done', 'signed')
        AND ($1::text IS NULL OR to_tsvector('simple', ${DOC}) @@ to_tsquery('simple', $1))
        AND ($2::text IS NULL OR lower(c.item_make) = lower($2))
        AND ($3::text IS NULL OR lower(c.item_description) = lower($3))
@@ -45,9 +45,9 @@ async function search(db: Db, o: SearchOpts) {
   return r.rows;
 }
 
-export async function registerBible(app: FastifyInstance, db: Db, { anyone }: Guards) {
+export async function registerBible(app: FastifyInstance, db: Db, { crew }: Guards) {
   // Technicians may read it too (for the phone app later).
-  app.get('/api/bible', { preHandler: anyone }, async (req) => {
+  app.get('/api/bible', { preHandler: crew }, async (req) => {
     const p = z
       .object({ q: z.string().max(200).default(''), make: z.string().max(100).optional(), itemType: z.string().max(100).optional(), offset: z.coerce.number().int().min(0).default(0) })
       .parse(req.query);
@@ -56,7 +56,7 @@ export async function registerBible(app: FastifyInstance, db: Db, { anyone }: Gu
   });
 
   /** Past jobs like this one: same make and model first, then the same words in the fault. */
-  app.get('/api/cards/:id/similar', { preHandler: anyone }, async (req) => {
+  app.get('/api/cards/:id/similar', { preHandler: crew }, async (req) => {
     const { id } = req.params as { id: string };
     const c = (await db.query('SELECT id, item_make, item_model, item_description, description FROM job_cards WHERE id::text = $1', [id])).rows[0];
     if (!c) throw new HttpError(404, 'Job card not found');

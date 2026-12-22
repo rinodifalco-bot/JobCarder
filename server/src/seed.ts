@@ -35,6 +35,7 @@ if (process.argv.includes('--demo')) {
   await user('Sipho Dlamini (demo)', 'sipho@demo.local', 'tech', pw, ['lanlink']);
   await user('Thabo Mokoena (demo)', 'thabo@demo.local', 'tech', pw, ['lanlink', 'goconnect']);
   await user('Ruan van Wyk (demo)', 'ruan@demo.local', 'tech', pw, ['goconnect']);
+  await user('Piet Jacobs (demo)', 'driver@demo.local', 'driver', pw, ['lanlink', 'goconnect']);
   for (const [co, name, addr] of [
     ['lanlink', 'Bayside Dental (demo)', '14 Marine Dr, Table View'],
     ['lanlink', 'Karoo Freight (demo)', 'Unit 7, Montague Gardens'],

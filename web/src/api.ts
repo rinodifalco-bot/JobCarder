@@ -3,7 +3,8 @@ import { uuid } from './uuid';
 
 const KEY = 'jobcarder.token';
 
-export interface Me { id: string; name: string; email: string; role: 'admin' | 'office' | 'tech'; title?: string | null; companies: string[]; permissions: string[] }
+export type Role = 'admin' | 'office' | 'tech' | 'driver';
+export interface Me { id: string; name: string; email: string; role: Role; title?: string | null; companies: string[]; permissions: string[] }
 
 let current: Me | null = null;
 export function setCurrentMe(me: Me | null) { current = me; }

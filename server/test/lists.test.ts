@@ -16,28 +16,29 @@ describe('dropdown lists', () => {
     const lists = (await h.call('office', 'GET', '/api/lists')).body;
     assert.ok(lists.item_make.includes('MikroTik'));
     assert.ok(lists.condition.length > 3);
-    assert.deepEqual(lists.repair_vendor, []);
-    assert.equal((await h.call('office', 'POST', '/api/lists/repair_vendor', { value: 'Tech Repairs CPT' })).status, 403);
+    assert.ok(!('repair_vendor' in lists), 'suppliers have their own page now');
+    const has = async () => (await h.call('office', 'GET', '/api/lists')).body.charge.includes('Crane hire');
+    assert.equal((await h.call('office', 'POST', '/api/lists/charge', { value: 'Crane hire' })).status, 403);
 
-    const add = await h.call('admin', 'POST', '/api/lists/repair_vendor', { value: 'Tech Repairs CPT' });
+    const add = await h.call('admin', 'POST', '/api/lists/charge', { value: 'Crane hire' });
     assert.equal(add.status, 200);
-    assert.equal((await h.call('admin', 'POST', '/api/lists/repair_vendor', { value: 'tech repairs cpt' })).status, 409);
+    assert.equal((await h.call('admin', 'POST', '/api/lists/charge', { value: 'crane hire' })).status, 409);
     assert.equal((await h.call('admin', 'POST', '/api/lists/not_a_list', { value: 'x' })).status, 400);
-    assert.deepEqual((await h.call('office', 'GET', '/api/lists')).body.repair_vendor, ['Tech Repairs CPT']);
+    assert.equal(await has(), true);
 
     await h.call('admin', 'PATCH', `/api/lists/items/${add.body.id}`, { active: false });
-    assert.deepEqual((await h.call('office', 'GET', '/api/lists')).body.repair_vendor, []);
+    assert.equal(await has(), false);
     // Adding it again brings the removed one back rather than making a duplicate
-    assert.equal((await h.call('admin', 'POST', '/api/lists/repair_vendor', { value: 'Tech Repairs CPT' })).body.id, add.body.id);
+    assert.equal((await h.call('admin', 'POST', '/api/lists/charge', { value: 'Crane hire' })).body.id, add.body.id);
     const log = (await h.call('admin', 'GET', '/api/audit?action=list.')).body.entries;
-    assert.ok(log.some((e: any) => e.label === 'Tech Repairs CPT'));
+    assert.ok(log.some((e: any) => e.label === 'Crane hire'));
   });
 });
 
 describe('choices for the other form fields', () => {
-  test('every list except repair shops starts with choices', async () => {
+  test('every list starts with choices', async () => {
     const lists = (await h.call('office', 'GET', '/api/lists')).body;
-    for (const [name, values] of Object.entries<string[]>(lists)) if (name !== 'repair_vendor') assert.ok(values.length > 2, name);
+    for (const [name, values] of Object.entries<string[]>(lists)) assert.ok(values.length > 2, name);
     const manage = (await h.call('admin', 'GET', '/api/lists/manage')).body;
     assert.deepEqual(Object.keys(manage.lists).sort(), Object.keys(lists).sort());
   });

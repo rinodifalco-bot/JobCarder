@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import { api, can, type Me } from '../api';
+import { api, can, type Me, type Role } from '../api';
 import { ago, companyShort } from '../format';
 import { Combo, useLists } from '../components/Pick';
 import { usePoll } from '../usePoll';
 
 interface User {
-  id: string; name: string; email: string; phone: string | null; role: 'admin' | 'office' | 'tech'; title: string | null; active: boolean;
+  id: string; name: string; email: string; phone: string | null; role: Role; title: string | null; active: boolean;
   companies: string[] | null; last_seen_at: string | null; permissions: string[]; custom: boolean; labour_rate_id: string | null; has_pin: boolean;
 }
 interface PermInfo { permissions: Record<string, string>; presets: { name: string; role: 'admin' | 'office'; permissions: string[] }[]; roleDefaults: { office: string[] } }
 
-const ROLE: Record<string, string> = { admin: 'Administrator', office: 'Office', tech: 'Technician' };
+const ROLE: Record<string, string> = { admin: 'Administrator', office: 'Office', tech: 'Technician', driver: 'Driver' };
 
 type Form = {
-  id?: string; name: string; email: string; phone: string; role: 'admin' | 'office' | 'tech'; title: string; password: string;
+  id?: string; name: string; email: string; phone: string; role: Role; title: string; password: string;
   lanlink: boolean; goconnect: boolean; permissions: string[]; active?: boolean; labourRateId: string;
 };
 const blank: Form = { name: '', email: '', phone: '', role: 'tech', title: '', password: '', lanlink: true, goconnect: false, permissions: [], labourRateId: '' };
@@ -71,13 +71,13 @@ export function Team({ me }: { me: Me }) {
             <td>{u.name}{!u.active && ' (disabled)'}<br /><span className="mute small">{u.email}</span></td>
             <td>{ROLE[u.role]}{(u.title || u.labour_rate_id) && <><br /><span className="mute small">{[u.title, rates.find((r) => r.id === u.labour_rate_id)?.name].filter(Boolean).join(' · ')}</span></>}</td>
             <td>{(u.companies ?? []).map(companyShort).join(', ')}</td>
-            <td className="small">{u.role === 'admin' ? 'Everything' : u.role === 'tech' ? (u.has_pin ? 'Phone app, workshop bench' : 'Phone app') : `${u.permissions.length} of ${Object.keys(info?.permissions ?? {}).length} things${u.custom ? '' : ' (office default)'}`}</td>
-            <td>{u.role === 'tech' ? ago(u.last_seen_at) : ''}</td>
+            <td className="small">{u.role === 'admin' ? 'Everything' : u.role === 'tech' ? (u.has_pin ? 'Phone app, workshop bench' : 'Phone app') : u.role === 'driver' ? 'Phone app, deliveries only' : `${u.permissions.length} of ${Object.keys(info?.permissions ?? {}).length} things${u.custom ? '' : ' (office default)'}`}</td>
+            <td>{u.role === 'tech' || u.role === 'driver' ? ago(u.last_seen_at) : ''}</td>
             {manage && <td className="nowrap"><button className="sm" onClick={() => open(u)}>Edit</button>{' '}
               {u.id !== me.id && <button className="sm" onClick={async () => {
                 try { await api('PATCH', `/api/users/${u.id}`, { active: !u.active }); refresh(); } catch (x) { setMsg((x as Error).message); }
               }}>{u.active ? 'Disable' : 'Enable'}</button>}{' '}
-              {u.active && (u.role !== 'office' || u.permissions.includes('workshop.manage')) && <button className="sm" onClick={() => { setPin(''); setMsg(''); setPinFor(u); }}>{u.has_pin ? 'Bench PIN…' : 'Set bench PIN'}</button>}</td>}
+              {u.active && u.role !== 'driver' && (u.role !== 'office' || u.permissions.includes('workshop.manage')) && <button className="sm" onClick={() => { setPin(''); setMsg(''); setPinFor(u); }}>{u.has_pin ? 'Bench PIN…' : 'Set bench PIN'}</button>}</td>}
           </tr>
         ))}</tbody>
       </table></div>
@@ -107,7 +107,7 @@ export function Team({ me }: { me: Me }) {
             <div><label htmlFor="ue">Email</label><input id="ue" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></div>
             <div><label htmlFor="up">Mobile</label><input id="up" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
             <div><label htmlFor="ur">Role</label><select id="ur" value={f.role} disabled={f.id === me.id} onChange={(e) => setF({ ...f, role: e.target.value as Form['role'] })}>
-              <option value="tech">Technician (phone app only)</option><option value="office">Office (choose what they can do)</option>
+              <option value="tech">Technician (phone app only)</option><option value="driver">Driver (phone app, only deliveries and collections)</option><option value="office">Office (choose what they can do)</option>
               {me.role === 'admin' && <option value="admin">Administrator (everything)</option>}</select></div>
             <Combo id="ut" label="Job title" placeholder="e.g. Capturer, Accounts" value={f.title} onChange={(v) => setF({ ...f, title: v })} options={L.job_title ?? []} />
             <div><label htmlFor="upw">{f.id ? 'New password (leave empty to keep)' : 'Starting password'}</label>

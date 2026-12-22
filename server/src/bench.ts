@@ -118,7 +118,7 @@ export async function registerBench(app: FastifyInstance, db: Db, { anyone, can 
     const { id } = req.params as { id: string };
     const { pin } = z.object({ pin: z.string().regex(/^\d{4,8}$/, 'The PIN must be 4 to 8 digits') }).parse(req.body);
     if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) throw new HttpError(400, 'Choose a PIN that is harder to guess');
-    const r = await db.query('UPDATE users SET pin_hash = $2, pin_failures = 0, pin_locked_until = NULL WHERE id = $1', [id, await hashPassword(pin)]);
+    const r = await db.query('UPDATE users SET pin_hash = $2, pin_failures = 0, pin_locked_until = NULL WHERE id = $1 AND role <> \'driver\'', [id, await hashPassword(pin)]);
     if (!r.rowCount) throw new HttpError(404, 'Person not found');
     return { ok: true };
   });
@@ -132,7 +132,7 @@ export async function registerBench(app: FastifyInstance, db: Db, { anyone, can 
   app.get('/api/bench/people', async (req) => {
     const b = await bench(req);
     const people = (
-      await db.query(`SELECT id, name, role FROM users WHERE active AND pin_hash IS NOT NULL AND (role = 'tech' OR role = 'admin' OR 'workshop.manage' = ANY(COALESCE(permissions, ARRAY['workshop.manage']))) ORDER BY name`)
+      await db.query(`SELECT id, name, role FROM users WHERE active AND pin_hash IS NOT NULL AND (role IN ('tech', 'admin') OR (role = 'office' AND 'workshop.manage' = ANY(COALESCE(permissions, ARRAY['workshop.manage'])))) ORDER BY name`)
     ).rows;
     return { bench: { id: b.id, name: b.name }, people };
   });
@@ -141,7 +141,7 @@ export async function registerBench(app: FastifyInstance, db: Db, { anyone, can 
     const b = await bench(req);
     const { userId, pin } = z.object({ userId: z.string().uuid(), pin: z.string().max(20) }).parse(req.body);
     const u = (await db.query('SELECT * FROM users WHERE id = $1', [userId])).rows[0];
-    if (!u || !u.active || !u.pin_hash) return reply.status(401).send({ error: 'PIN sign-in is not set up for this person' });
+    if (!u || !u.active || !u.pin_hash || u.role === 'driver') return reply.status(401).send({ error: 'PIN sign-in is not set up for this person' });
     if (u.pin_locked_until && new Date(u.pin_locked_until) > new Date()) {
       return reply.status(429).send({ error: `Too many wrong PINs. Try again after ${new Date(u.pin_locked_until).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Johannesburg' })}, or ask the office.` });
     }
@@ -212,7 +212,7 @@ export async function registerBench(app: FastifyInstance, db: Db, { anyone, can 
     }).parse(req.body);
     await tx(db, async (q) => {
       const card = await workshopCard(q, id, true);
-      if (card.workshop_status === 'sent_out') throw new HttpError(400, 'This item is at an outside repair shop. The office books it back in.');
+      if (card.workshop_status === 'sent_out') throw new HttpError(400, 'This item is at a supplier. The office books it back in.');
       if (b.status === 'ready' && !b.resolution && !card.resolution) throw new HttpError(400, 'Say what fixed it before marking it ready');
       await take(q, req.user, card);
       if (b.status === 'ready') await stopTimer(q, req.user.id);

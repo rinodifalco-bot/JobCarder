@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { token, type Me } from '../api';
 import { dayhm, hm, STATUS_LABEL } from '../format';
 import { atLeast, Engine, type JobView, type Snapshot } from './engine';
+import { Delivery, deliveryLabel } from './Delivery';
 import { Job } from './Job';
 import type { Op } from './store';
 
-/** The technician's app. Runs in the phone's browser; everything is saved on the phone before it is sent (docs/SYNC.md). */
+/** The app for technicians and drivers. Jobs and deliveries are in one list; drivers only get deliveries. Runs in the phone's browser; everything is saved on the phone before it is sent (docs/SYNC.md). */
 export function Phone({ me, hash, onSignOut }: { me: Me; hash: string; onSignOut: () => void }) {
   const [fail, setFail] = useState('');
   const engine = useMemo(() => new Engine({
@@ -34,6 +35,7 @@ export function Phone({ me, hash, onSignOut }: { me: Me; hash: string; onSignOut
       <SyncBar s={s} />
       <main className="ph">
         {section === 'updates' ? <Updates s={s} engine={engine} me={me} onSignOut={onSignOut} />
+          : job?.delivery ? <Delivery key={job.id} job={job} info={job.delivery} engine={engine} me={me} />
           : job ? <Job key={job.id} job={job} engine={engine} me={me} />
           : id && section === 'jobs' ? <Gone s={s} id={id} />
           : <JobList s={s} me={me} />}
@@ -69,11 +71,11 @@ function JobList({ s, me }: { s: Snapshot; me: Me }) {
   return (
     <>
       <h1>Hi {me.name.split(' ')[0]}</h1>
-      {!open.length && <p className="mute">{s.lastOk ? 'No open jobs. New ones appear here by themselves.' : 'Waiting for your jobs from the office.'}</p>}
+      {!open.length && <p className="mute">{s.lastOk ? `No open ${me.role === 'driver' ? 'deliveries' : 'jobs'}. New ones appear here by themselves.` : 'Waiting for your list from the office.'}</p>}
       {open.map((j) => <JobRow key={j.id} j={j} />)}
       {done.length > 0 && <h2>Done, waiting for a signature</h2>}
       {done.map((j) => <JobRow key={j.id} j={j} />)}
-      {signed.length > 0 && <details><summary>Signed off ({signed.length})</summary>{signed.map((j) => <JobRow key={j.id} j={j} />)}</details>}
+      {signed.length > 0 && <details><summary>{me.role === 'driver' ? 'Finished' : 'Signed off'} ({signed.length})</summary>{signed.map((j) => <JobRow key={j.id} j={j} />)}</details>}
     </>
   );
 }
@@ -82,9 +84,10 @@ function JobRow({ j }: { j: JobView }) {
   const late = j.dueAt && !atLeast(j.status, 'done') && new Date(j.dueAt).getTime() < Date.now();
   return (
     <a className="phJob" href={`#/jobs/${j.id}`} style={{ borderLeftColor: j.brandColor }}>
-      <span className="phRow"><b>{j.customerName}</b>
-        {!atLeast(j.status, 'opened') ? <span className="chip phNew">New</span> : <span className="chip">{STATUS_LABEL[j.status]}</span>}</span>
+      <span className="phRow"><b>{j.delivery ? `${j.delivery.type === 'deliver' ? 'Take to' : 'Collect from'} ` : ''}{j.customerName}</b>
+        {!atLeast(j.status, 'opened') ? <span className="chip phNew">New</span> : <span className="chip">{j.delivery ? deliveryLabel(j) : STATUS_LABEL[j.status]}</span>}</span>
       <span>{j.jobNo}{j.jobType ? ` · ${j.jobType}` : ''}{['high', 'urgent'].includes(j.priority) && <b className="err"> · {j.priority === 'urgent' ? 'Urgent' : 'High priority'}</b>}</span>
+      {j.delivery && <span>{[j.itemDescription, j.delivery.make, j.delivery.model].filter(Boolean).join(' ')}</span>}
       {(j.siteAddress || j.itemDescription) && <span className="mute">{j.kind === 'workshop' ? j.itemDescription : j.siteAddress}</span>}
       {j.dueAt && <span className={late ? 'err' : 'mute'}>{late ? 'Overdue, was due' : 'Due'} {dayhm(j.dueAt)}</span>}
       {j.waiting > 0 && <span className="phWaiting">{count(j.waiting)} not sent yet</span>}
@@ -96,14 +99,14 @@ function Gone({ s, id }: { s: Snapshot; id: string }) {
   const left = s.ops.filter((o) => o.jobId === id && o.state === 'waiting').length + s.files.filter((f) => f.jobId === id && f.state === 'waiting' && f.kind === 'photo').length;
   return (
     <>
-      <h1>This job is no longer on your phone</h1>
+      <h1>This is no longer on your phone</h1>
       <p>The office moved it to someone else or cancelled it. Work you already did on it is kept{left ? `, and the ${count(left)} still on this phone will be sent` : ''}.</p>
-      <a className="btn" href="#/jobs">Back to my jobs</a>
+      <a className="btn" href="#/jobs">Back to my list</a>
     </>
   );
 }
 
-const opText = (o: Op) => ({ open: 'Opened the job', start: 'Started work', done: 'Marked done', note: 'Note', sign: 'Customer signature' })[o.kind];
+const opText = (o: Op) => ({ open: 'Opened the job', start: 'Started', done: 'Marked done', note: 'Note', sign: 'Signature' })[o.kind];
 
 function Updates({ s, engine, me, onSignOut }: { s: Snapshot; engine: Engine; me: Me; onSignOut: () => void }) {
   const [leaving, setLeaving] = useState(false);
@@ -121,7 +124,7 @@ function Updates({ s, engine, me, onSignOut }: { s: Snapshot; engine: Engine; me
   );
   return (
     <>
-      <a className="btn" href="#/jobs">Back to my jobs</a>
+      <a className="btn" href="#/jobs">Back to my list</a>
       <h1>Updates to the office</h1>
       {s.error && <p className="err">{s.error}</p>}
       {refused.length > 0 && (

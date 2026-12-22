@@ -10,7 +10,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { tx, type Db, type Q } from './db.js';
-import { addEvent, cardForPhone, forward, HttpError, lockCard, notify, type Actor, type Status } from './jobs.js';
+import { deliveryProgress } from './deliveries.js';
+import { addEvent, cardForPhone, forward, HttpError, lockCard, notify, onPhone, type Actor, type Status } from './jobs.js';
 
 const iso = z.string().datetime({ offset: true });
 
@@ -69,7 +70,7 @@ export async function ensureDevice(q: Q, actor: Actor, deviceId: string, label?:
 
 /** May this user write to this card? The current assignee, or anyone it was assigned to before (their offline work still counts). */
 async function mayWrite(q: Q, actor: Actor, card: any): Promise<boolean> {
-  if (actor.role !== 'tech') return true;
+  if (!onPhone(actor.role)) return true;
   if (card.assigned_to === actor.id) return true;
   const r = await q.query(
     `SELECT 1 FROM job_events WHERE job_id = $1 AND kind IN ('sent', 'resent', 'reassigned') AND data->>'to' = $2 LIMIT 1`,
@@ -94,7 +95,11 @@ export async function applyOp(db: Db, actor: Actor, deviceId: string, raw: unkno
         return { opId: env.opId, outcome: 'duplicate' as const };
       }
 
+      // A delivery also writes to its workshop job, which is always locked first.
+      const parent = (await q.query('SELECT parent_id FROM job_cards WHERE id = $1', [env.jobId])).rows[0]?.parent_id;
+      if (parent) await lockCard(q, parent);
       const card = await lockCard(q, env.jobId).catch(() => null);
+      const delivery = card?.kind === 'delivery';
       const record = async (outcome: string) =>
         q.query('INSERT INTO applied_ops (op_id, device_id, user_id, job_id, kind, outcome) VALUES ($1,$2,$3,$4,$5,$6)', [
           env.opId, deviceId, actor.id, env.jobId, env.op.kind, outcome,
@@ -123,11 +128,11 @@ export async function applyOp(db: Db, actor: Actor, deviceId: string, raw: unkno
           break;
         case 'start':
           await setStatus('started', 'started_at');
-          await ev('started', `Work started by ${actor.name}`);
+          await ev('started', delivery ? await deliveryProgress(q, actor, card, 'start', t) : `Work started by ${actor.name}`);
           break;
         case 'done':
           await setStatus('done', 'done_at');
-          await q.query(`UPDATE job_cards SET accounting_status = 'ready' WHERE id = $1 AND accounting_status = 'none'`, [card.id]);
+          await q.query(`UPDATE job_cards SET accounting_status = 'ready' WHERE id = $1 AND accounting_status = 'none' AND kind <> 'delivery'`, [card.id]);
           await ev('done', `Marked done by ${actor.name}`);
           break;
         case 'note':
@@ -155,7 +160,8 @@ export async function applyOp(db: Db, actor: Actor, deviceId: string, raw: unkno
           if (!sig.rowCount) return { opId: env.opId, outcome: 'retry' as const, reason: 'Signature image not uploaded yet' };
           await setStatus('signed', 'signed_at');
           await q.query('UPDATE job_cards SET signed_by_name = COALESCE(signed_by_name, $2) WHERE id = $1', [card.id, op.name]);
-          await ev('signed', `Signed by ${op.name} on ${actor.name}'s phone`, { signatureId: op.signatureId });
+          if (delivery) await q.query('UPDATE job_cards SET done_at = COALESCE(done_at, $2) WHERE id = $1', [card.id, t]);
+          await ev('signed', delivery ? await deliveryProgress(q, actor, card, 'sign', t, op.name) : `Signed by ${op.name} on ${actor.name}'s phone`, { signatureId: op.signatureId });
           break;
         }
       }
@@ -210,9 +216,10 @@ export async function pull(q: Q, actor: Actor, from: number) {
   const cards = [];
   const removed: string[] = [];
   for (const r of batch) {
-    const c = (await q.query('SELECT assigned_to, status, signed_at, deleted_at FROM job_cards WHERE id = $1', [r.job_id])).rows[0];
+    const c = (await q.query('SELECT assigned_to, status, signed_at, deleted_at, kind FROM job_cards WHERE id = $1', [r.job_id])).rows[0];
     const old = c?.status === 'signed' && c.signed_at && Date.now() - new Date(c.signed_at).getTime() > KEEP_SIGNED_DAYS * 86400000;
-    if (!c || c.deleted_at || c.assigned_to !== actor.id || c.status === 'draft' || c.status === 'cancelled' || old) removed.push(r.job_id);
+    const notTheirs = actor.role === 'driver' && c?.kind !== 'delivery'; // e.g. a technician who became a driver
+    if (!c || notTheirs || c.deleted_at || c.assigned_to !== actor.id || c.status === 'draft' || c.status === 'cancelled' || old) removed.push(r.job_id);
     else cards.push(await cardForPhone(q, r.job_id));
   }
   return { cursor: next, hasMore, cards, removed, reset };
@@ -235,7 +242,7 @@ export async function handleSync(db: Db, actor: Actor, body: unknown, ua?: strin
 export const AttachmentMetaSchema = z.object({
   jobId: z.string().uuid(),
   kind: z.enum(['photo', 'signature']),
-  tag: z.enum(['Booked in', 'Before', 'During', 'After', 'Damage found']).optional(),
+  tag: z.enum(['Booked in', 'Before', 'During', 'After', 'Damage found', 'Picked up', 'Handed over']).optional(),
   takenAt: iso,
 });
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };

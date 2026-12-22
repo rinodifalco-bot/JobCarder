@@ -14,7 +14,8 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export async function summary(db: Db, from: string, to: string, companyId: string | null) {
   const p = [from, to, companyId];
-  const co = `(j.deleted_at IS NULL AND ($3::text IS NULL OR j.company_id = $3))`;
+  // Deliveries belong to a workshop job; they are not jobs of their own.
+  const co = `(j.deleted_at IS NULL AND j.kind <> 'delivery' AND ($3::text IS NULL OR j.company_id = $3))`;
   const [totals, techs, types, customers, parts, sync, workshop] = await Promise.all([
     db.query(
       `SELECT
@@ -120,7 +121,7 @@ export async function registerReports(app: FastifyInstance, db: Db, { can }: Gua
            (SELECT string_agg(p.name || ' x' || p.qty::float, '; ' ORDER BY p.added_at) FROM job_parts p WHERE p.job_id = j.id AND p.removed_at IS NULL) AS parts,
            j.description
          FROM job_cards j JOIN companies co ON co.id = j.company_id LEFT JOIN users u ON u.id = j.assigned_to
-         WHERE j.deleted_at IS NULL AND j.created_at >= $1 AND j.created_at < $2 AND ($3::text IS NULL OR j.company_id = $3)
+         WHERE j.deleted_at IS NULL AND j.kind <> 'delivery' AND j.created_at >= $1 AND j.created_at < $2 AND ($3::text IS NULL OR j.company_id = $3)
          ORDER BY j.created_at`,
         [r.from, r.to, r.companyId ?? null],
       )
