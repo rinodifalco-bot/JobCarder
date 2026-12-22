@@ -68,21 +68,21 @@ function Rates() {
   );
 }
 
-interface BenchRow { id: string; name: string; created_by_name: string | null; created_at: string; last_seen_at: string | null; revoked_at: string | null }
+interface BenchRow { id: string; name: string; kind: 'workshop' | 'storeroom'; created_by_name: string | null; created_at: string; last_seen_at: string | null; revoked_at: string | null }
 
 /** Shared workshop PCs or tablets where technicians sign in with a PIN instead of using a phone. */
 function Benches() {
   const { data, refresh } = usePoll(() => api<BenchRow[]>('GET', '/api/benches'), [], 60000);
   const [err, setErr] = useState('');
-  const url = `${location.origin}${location.pathname}#/bench`;
+  const url = (k: string) => `${location.origin}${location.pathname}#/${k}`;
   return (
     <section className="panel" style={{ marginTop: 16, maxWidth: 640 }}>
-      <h2>Workshop benches</h2>
-      <p className="mute small">To set up a workshop PC or tablet, open <b>{url}</b> on it and sign in once with an admin account. Technicians then tap their name and type their bench PIN (set on the Team page). Switch a bench off here if the device is lost or replaced.</p>
-      {!data?.length ? <p className="mute">No benches set up yet.</p> : (
+      <h2>Workshop and storeroom computers</h2>
+      <p className="mute small">On the shared PC or tablet, open <b>{url('bench')}</b> for the workshop or <b>{url('storeroom')}</b> for the storeroom, and sign in once with an admin account. People then tap their name and type their PIN (set on the Team page). Switch one off here if the device is lost or replaced.</p>
+      {!data?.length ? <p className="mute">None set up yet.</p> : (
         <ul className="cards">{data.map((b) => (
           <li key={b.id} className={`row2 ${b.revoked_at ? 'mute' : ''}`}>
-            <span>{b.name}{b.revoked_at && ' (switched off)'}<br /><span className="small mute">Set up {new Date(b.created_at).toLocaleDateString('en-ZA')}{b.created_by_name ? ` by ${b.created_by_name}` : ''}{b.last_seen_at ? ` · last used ${new Date(b.last_seen_at).toLocaleString('en-ZA', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</span></span>
+            <span>{b.name} · {b.kind === 'storeroom' ? 'storeroom' : 'workshop'}{b.revoked_at && ' (switched off)'}<br /><span className="small mute">Set up {new Date(b.created_at).toLocaleDateString('en-ZA')}{b.created_by_name ? ` by ${b.created_by_name}` : ''}{b.last_seen_at ? ` · last used ${new Date(b.last_seen_at).toLocaleString('en-ZA', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</span></span>
             <button className="sm" onClick={async () => { setErr(''); try { await api('PATCH', `/api/benches/${b.id}`, { revoked: !b.revoked_at }); refresh(); } catch (x) { setErr((x as Error).message); } }}>{b.revoked_at ? 'Switch on' : 'Switch off'}</button>
           </li>
         ))}</ul>

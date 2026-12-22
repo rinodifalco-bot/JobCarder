@@ -71,13 +71,13 @@ export function Team({ me }: { me: Me }) {
             <td>{u.name}{!u.active && ' (disabled)'}<br /><span className="mute small">{u.email}</span></td>
             <td>{ROLE[u.role]}{(u.title || u.labour_rate_id) && <><br /><span className="mute small">{[u.title, rates.find((r) => r.id === u.labour_rate_id)?.name].filter(Boolean).join(' · ')}</span></>}</td>
             <td>{(u.companies ?? []).map(companyShort).join(', ')}</td>
-            <td className="small">{u.role === 'admin' ? 'Everything' : u.role === 'tech' ? (u.has_pin ? 'Phone app, workshop bench' : 'Phone app') : u.role === 'driver' ? 'Phone app, deliveries only' : `${u.permissions.length} of ${Object.keys(info?.permissions ?? {}).length} things${u.custom ? '' : ' (office default)'}`}</td>
+            <td className="small">{u.role === 'admin' ? 'Everything' : u.role === 'tech' ? (u.has_pin ? 'Phone app, workshop bench, storeroom' : 'Phone app') : u.role === 'driver' ? 'Phone app, deliveries only' : `${u.permissions.length} of ${Object.keys(info?.permissions ?? {}).length} things${u.custom ? '' : ' (office default)'}`}</td>
             <td>{u.role === 'tech' || u.role === 'driver' ? ago(u.last_seen_at) : ''}</td>
             {manage && <td className="nowrap"><button className="sm" onClick={() => open(u)}>Edit</button>{' '}
               {u.id !== me.id && <button className="sm" onClick={async () => {
                 try { await api('PATCH', `/api/users/${u.id}`, { active: !u.active }); refresh(); } catch (x) { setMsg((x as Error).message); }
               }}>{u.active ? 'Disable' : 'Enable'}</button>}{' '}
-              {u.active && u.role !== 'driver' && (u.role !== 'office' || u.permissions.includes('workshop.manage')) && <button className="sm" onClick={() => { setPin(''); setMsg(''); setPinFor(u); }}>{u.has_pin ? 'Bench PIN…' : 'Set bench PIN'}</button>}</td>}
+              {u.active && u.role !== 'driver' && <button className="sm" onClick={() => { setPin(''); setMsg(''); setPinFor(u); }}>{u.has_pin ? 'PIN…' : 'Set PIN'}</button>}</td>}
           </tr>
         ))}</tbody>
       </table></div>
@@ -85,16 +85,16 @@ export function Team({ me }: { me: Me }) {
       {pinFor && manage && (
         <form className="panel addUser" onSubmit={async (e) => {
           e.preventDefault();
-          try { await api('PUT', `/api/users/${pinFor.id}/pin`, { pin }); setMsg(`Bench PIN set for ${pinFor.name}. Tell them the PIN; they tap their name on the workshop bench and type it.`); setPinFor(null); refresh(); }
+          try { await api('PUT', `/api/users/${pinFor.id}/pin`, { pin }); setMsg(`PIN set for ${pinFor.name}. Tell them the PIN; they tap their name on the storeroom or workshop computer and type it.`); setPinFor(null); refresh(); }
           catch (x) { setMsg((x as Error).message); }
         }}>
-          <h2>Workshop bench PIN for {pinFor.name}</h2>
-          <p className="mute small">They use this PIN to sign in on the shared workshop PC or tablet, instead of a phone. 4 to 8 digits, not all the same and not 1234-style. Five wrong tries locks them out for 10 minutes.</p>
+          <h2>PIN for {pinFor.name}</h2>
+          <p className="mute small">They use this PIN to sign in on the shared computers: the storeroom, and the workshop bench if they work there. 4 to 8 digits, not all the same and not 1234-style. Five wrong tries locks them out for 10 minutes.</p>
           <label htmlFor="pin">New PIN</label>
           <input id="pin" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} style={{ maxWidth: 200 }} />
           {msg && <p className="err">{msg}</p>}
           <div className="actions"><button className="pri" disabled={pin.length < 4}>Save PIN</button>
-            {pinFor.has_pin && <button type="button" onClick={async () => { try { await api('DELETE', `/api/users/${pinFor.id}/pin`); setMsg(`Bench PIN removed for ${pinFor.name}.`); setPinFor(null); refresh(); } catch (x) { setMsg((x as Error).message); } }}>Remove PIN</button>}
+            {pinFor.has_pin && <button type="button" onClick={async () => { try { await api('DELETE', `/api/users/${pinFor.id}/pin`); setMsg(`PIN removed for ${pinFor.name}.`); setPinFor(null); refresh(); } catch (x) { setMsg((x as Error).message); } }}>Remove PIN</button>}
             <button type="button" onClick={() => setPinFor(null)}>Cancel</button></div>
         </form>
       )}

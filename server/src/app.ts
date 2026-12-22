@@ -19,6 +19,7 @@ import { registerCosting } from './costing.js';
 import { registerBible } from './bible.js';
 import { registerBench } from './bench.js';
 import { cancelOpenDeliveries, ITEM_PHOTOS, registerDeliveries } from './deliveries.js';
+import { registerStock } from './stock.js';
 import { registerAudit, writeAudit } from './audit.js';
 import { ALL_PERMISSIONS, effective, PERMISSIONS, PRESETS, type Guards, type Permission } from './perms.js';
 
@@ -88,6 +89,7 @@ export async function buildApp(db: Db, cfg: Config) {
     } catch {
       return reply.status(401).send({ error: 'Please sign in' });
     }
+    if (req.user.scope === 'storeroom' && !req.routeOptions.url?.startsWith('/api/stock/')) return reply.status(403).send({ error: 'The storeroom screen can only be used for stock' });
     const u = (await db.query('SELECT active, role, name, permissions FROM users WHERE id = $1', [req.user.id])).rows[0];
     if (!u?.active) return reply.status(401).send({ error: 'Account disabled' });
     // The database, not the token, says what someone is now (an admin may have changed it).
@@ -425,6 +427,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerBible(app, db, guards);
   await registerBench(app, db, guards);
   await registerDeliveries(app, db, guards);
+  await registerStock(app, db, guards);
   registerAddress(app, cfg, guards);
 
   // ---------- technician sync ----------

@@ -6,6 +6,7 @@ import { PhotoButtons } from '../components/PhotoButtons';
 import { TextPick, warrantyText } from '../components/Pick';
 import { WS_LABEL } from './Workshop';
 import { Hit, type BibleHit } from './Bible';
+import { Storeroom } from '../stock/Storeroom';
 
 /**
  * Workshop bench: a shared PC or tablet in the workshop. Staff tap their name, type their PIN, and work on
@@ -13,12 +14,17 @@ import { Hit, type BibleHit } from './Bible';
  * this browser. People's sessions are kept in memory only, and end after a few idle minutes.
  */
 
-const BENCH_KEY = 'jobcarder.bench';
+/** The storeroom computer works the same way, with stock instead of jobs. */
+const KINDS = {
+  workshop: { key: 'jobcarder.bench', title: 'Workshop bench', ask: "Who's working?", setup: 'Set up this computer as a workshop bench', about: 'Workshop staff will then sign in here with their name and a PIN, without a phone.' },
+  storeroom: { key: 'jobcarder.storeroom', title: 'Storeroom', ask: "Who's taking or bringing stock?", setup: 'Set up this computer for the storeroom', about: 'Everyone who takes stock will then sign in here with their name and a PIN.' },
+};
+type Kind = keyof typeof KINDS;
 const IDLE_MS = 5 * 60000;
 const HOURS = ['0.25', '0.5', '0.75', '1', '1.5', '2', '2.5', '3', '4', '5', '6', '7', '8'];
 const STEPS = ['diagnosing', 'awaiting_parts', 'in_repair', 'ready'] as const;
 
-interface Person { id: string; name: string; role: string }
+interface Person { id: string; name: string; role: string; manage?: boolean }
 interface Job {
   id: string; job_no: string; company_id: string; customer_name: string; item_description: string | null; item_make: string | null; item_model: string | null;
   workshop_status: string | null; due_at: string | null; booked_in_at: string | null; assigned_to: string | null; tech_name: string | null; under_warranty: boolean | null; my_timer: boolean;
@@ -44,8 +50,9 @@ async function call<T = any>(method: string, url: string, body: unknown, headers
 const item = (j: { item_description: string | null; item_make: string | null; item_model: string | null }) => [j.item_description, j.item_make, j.item_model].filter(Boolean).join(' · ') || 'Item';
 const hhmm = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60000)); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 
-export function Bench() {
-  const [benchToken, setBenchToken] = useState(() => localStorage.getItem(BENCH_KEY));
+export function Bench({ kind = 'workshop' }: { kind?: Kind }) {
+  const K = KINDS[kind];
+  const [benchToken, setBenchToken] = useState(() => localStorage.getItem(K.key));
   const [benchName, setBenchName] = useState('');
   const [people, setPeople] = useState<Person[] | null>(null);
   const [err, setErr] = useState('');
@@ -57,14 +64,14 @@ export function Bench() {
     call<{ bench: { name: string }; people: Person[] }>('GET', '/api/bench/people', undefined, { 'x-bench-token': benchToken })
       .then((r) => { setBenchName(r.bench.name); setPeople(r.people); setErr(''); })
       .catch((e: BenchError) => {
-        if (e.status === 401) { localStorage.removeItem(BENCH_KEY); setBenchToken(null); }
+        if (e.status === 401) { localStorage.removeItem(K.key); setBenchToken(null); }
         setErr(e.message);
       });
   }, [benchToken]);
   useEffect(() => { loadPeople(); }, [loadPeople]);
 
   const signOut = useCallback(async (stopTimer = false) => {
-    if (session) await call('POST', '/api/bench/signout', { stopTimer }, { authorization: `Bearer ${session.token}` }).catch(() => {});
+    if (session && kind === 'workshop') await call('POST', '/api/bench/signout', { stopTimer }, { authorization: `Bearer ${session.token}` }).catch(() => {});
     setSession(null); setWho(null); loadPeople();
   }, [session, loadPeople]);
 
@@ -78,47 +85,49 @@ export function Bench() {
     return () => { clearTimeout(t); evs.forEach((e) => removeEventListener(e, bump)); };
   }, [session, signOut]);
 
-  if (!benchToken) return <SetUp onDone={(t) => { localStorage.setItem(BENCH_KEY, t); setBenchToken(t); }} note={err} />;
+  if (!benchToken) return <SetUp kind={kind} onDone={(t) => { localStorage.setItem(K.key, t); setBenchToken(t); }} note={err} />;
+  if (session && kind === 'storeroom') return <Storeroom user={session.user} name={benchName} token={session.token} onSignOut={() => signOut()}
+    api={(method, url, body) => call(method, url, body, { authorization: `Bearer ${session.token}` })} />;
   if (session) return <Working session={session} benchName={benchName} onSignOut={signOut} />;
-  if (who) return <PinPad person={who} benchToken={benchToken} onBack={() => setWho(null)} onIn={setSession} />;
+  if (who) return <PinPad title={K.title} person={who} benchToken={benchToken} onBack={() => setWho(null)} onIn={setSession} />;
   return (
     <main className="bench">
-      <header className="benchTop"><b>JobCarder</b> <span>Workshop bench{benchName ? ` · ${benchName}` : ''}</span></header>
-      <h1>Who's working?</h1>
+      <header className="benchTop"><b>JobCarder</b> <span>{K.title}{benchName && benchName !== K.title ? ` · ${benchName}` : ''}</span></header>
+      <h1>{K.ask}</h1>
       {err && <p className="err">{err}</p>}
-      {people && !people.length && <p className="mute">Nobody has a bench PIN yet. The office sets PINs on the Team page.</p>}
+      {people && !people.length && <p className="mute">Nobody has a PIN yet. The office sets PINs on the Team page.</p>}
       <div className="people">{(people ?? []).map((p) => <button key={p.id} onClick={() => setWho(p)}>{p.name}</button>)}</div>
     </main>
   );
 }
 
-function SetUp({ onDone, note }: { onDone: (benchToken: string) => void; note: string }) {
-  const [f, setF] = useState({ email: '', password: '', name: 'Workshop bench' });
+function SetUp({ kind, onDone, note }: { kind: Kind; onDone: (benchToken: string) => void; note: string }) {
+  const [f, setF] = useState({ email: '', password: '', name: KINDS[kind].title });
   const [err, setErr] = useState(note);
   return (
     <main className="bench narrow">
-      <header className="benchTop"><b>JobCarder</b> <span>Workshop bench</span></header>
-      <h1>Set up this computer as a workshop bench</h1>
-      <p>Workshop staff will then sign in here with their name and a PIN, without a phone. An administrator signs in once to set it up. Their sign-in isn't kept.</p>
+      <header className="benchTop"><b>JobCarder</b> <span>{KINDS[kind].title}</span></header>
+      <h1>{KINDS[kind].setup}</h1>
+      <p>{KINDS[kind].about} An administrator signs in once to set it up. Their sign-in isn't kept.</p>
       <form className="panel" onSubmit={async (e) => {
         e.preventDefault(); setErr('');
         try {
           const login = await call<{ token: string }>('POST', '/api/auth/login', { email: f.email, password: f.password }, {});
-          const r = await call<{ benchToken: string }>('POST', '/api/benches', { name: f.name.trim() }, { authorization: `Bearer ${login.token}` });
+          const r = await call<{ benchToken: string }>('POST', '/api/benches', { name: f.name.trim(), kind }, { authorization: `Bearer ${login.token}` });
           onDone(r.benchToken);
         } catch (x) { setErr((x as Error).message); }
       }}>
-        <label htmlFor="bn">Name for this bench</label><input id="bn" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+        <label htmlFor="bn">Name for this computer</label><input id="bn" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
         <label htmlFor="be">Administrator email</label><input id="be" type="email" autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
         <label htmlFor="bp">Password</label><input id="bp" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
         {err && <p className="err">{err}</p>}
-        <div className="actions"><button className="pri">Set up bench</button></div>
+        <div className="actions"><button className="pri">Set up</button></div>
       </form>
     </main>
   );
 }
 
-function PinPad({ person, benchToken, onBack, onIn }: { person: Person; benchToken: string; onBack: () => void; onIn: (s: { token: string; user: Person }) => void }) {
+function PinPad({ title, person, benchToken, onBack, onIn }: { title: string; person: Person; benchToken: string; onBack: () => void; onIn: (s: { token: string; user: Person }) => void }) {
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -140,7 +149,7 @@ function PinPad({ person, benchToken, onBack, onIn }: { person: Person; benchTok
   });
   return (
     <main className="bench narrow">
-      <header className="benchTop"><b>JobCarder</b> <span>Workshop bench</span></header>
+      <header className="benchTop"><b>JobCarder</b> <span>{title}</span></header>
       <h1>{person.name}</h1>
       <p className="pinDots" aria-label={`${pin.length} digits entered`}>{pin.length ? '●'.repeat(pin.length) : 'Type your PIN'}</p>
       {err && <p className="err" role="alert">{err}</p>}
