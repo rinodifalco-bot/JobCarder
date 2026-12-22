@@ -268,6 +268,10 @@ tr.refused td { background: light-dark(#fdf1ef, #3a1f1c); }
 .dropList li:is(:hover, .at) { background: var(--soft); }
 .dropList li[aria-selected='true'] { font-weight: 700; }
 .dropList .tick { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 5px; }
+a.btn.pri { color: var(--bg); background: var(--ink); border-color: var(--ink); }
+.upd { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.upd summary { cursor: pointer; min-height: 32px; }
+.compose textarea { width: 100%; }
 .dropList .foot { min-height: 0; justify-content: flex-end; font-size: 14px; color: var(--mute); white-space: nowrap; pointer-events: none; }
 fieldset.address { margin: 12px 0; padding: 4px 14px 12px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
 fieldset.address legend { padding: 0 6px; font-weight: 600; }

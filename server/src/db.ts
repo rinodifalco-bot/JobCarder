@@ -1,5 +1,8 @@
 import pg from 'pg';
 
+// A date without a time stays 'YYYY-MM-DD'. As a Date it would shift with the server's time zone.
+pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v);
+
 export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 export type Q = Pick<pg.PoolClient, 'query'>;

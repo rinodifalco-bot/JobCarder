@@ -1,3 +1,4 @@
+import { dayOf, showDay, workdaysSince } from './dates.js';
 import type { Q } from './db.js';
 
 export const STATUSES = ['draft', 'sent', 'received', 'opened', 'started', 'done', 'signed', 'cancelled'] as const;
@@ -75,6 +76,7 @@ export interface CardInput {
   siteAddress?: string | null;
   contactName?: string | null;
   contactPhone?: string | null;
+  contactEmail?: string | null;
   jobType?: string | null;
   description: string;
   priority?: 'low' | 'normal' | 'high' | 'urgent';
@@ -101,12 +103,12 @@ export async function createCard(q: Q, actor: Actor, input: CardInput, send: boo
   const jobNo = `${co.rows[0].job_prefix}-${co.rows[0].no}`;
   const r = await q.query(
     `INSERT INTO job_cards (company_id, job_no, kind, customer_id, customer_name, site_address, contact_name, contact_phone,
-       job_type, description, priority, due_at, assigned_to, item_description, item_serial, created_by, site_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+       job_type, description, priority, due_at, assigned_to, item_description, item_serial, created_by, site_id, contact_email)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
     [
       input.companyId, jobNo, input.kind ?? 'onsite', input.customerId ?? null, input.customerName, input.siteAddress ?? null,
       input.contactName ?? null, input.contactPhone ?? null, input.jobType ?? null, input.description, input.priority ?? 'normal',
-      input.dueAt ?? null, input.assignedTo ?? null, input.itemDescription ?? null, input.itemSerial ?? null, actor.id, input.siteId ?? null,
+      input.dueAt ?? null, input.assignedTo ?? null, input.itemDescription ?? null, input.itemSerial ?? null, actor.id, input.siteId ?? null, input.contactEmail ?? null,
     ],
   );
   const id = r.rows[0].id as string;
@@ -152,7 +154,7 @@ export async function sendCard(q: Q, actor: Actor, id: string) {
 }
 
 const EDITABLE: Record<string, string> = {
-  customerName: 'customer_name', siteId: 'site_id', siteAddress: 'site_address', contactName: 'contact_name', contactPhone: 'contact_phone',
+  customerName: 'customer_name', siteId: 'site_id', siteAddress: 'site_address', contactName: 'contact_name', contactPhone: 'contact_phone', contactEmail: 'contact_email',
   jobType: 'job_type', description: 'description', priority: 'priority', dueAt: 'due_at',
   itemDescription: 'item_description', itemSerial: 'item_serial', repairRoute: 'repair_route', repairVendor: 'repair_vendor',
   itemMake: 'item_make', itemModel: 'item_model', itemAccessories: 'item_accessories', itemCondition: 'item_condition', itemPassword: 'item_password',
@@ -225,9 +227,32 @@ export async function markDoneInOffice(q: Q, actor: Actor, id: string, note: str
 export type Rag = 'red' | 'amber' | 'green' | 'grey';
 export const NOT_PICKED_UP_MINUTES = 15;
 
+export interface WorkshopTimes {
+  workshop_status?: string | null; ready_at?: Date | null; sent_out_at?: Date | null; booked_in_at?: Date | null;
+  customer_updated_at?: Date | null; update_after_days?: number; vendor_due?: string | null; vendor_followup?: string | null;
+}
+
+/** Why someone should ask the supplier about this item today, or null. */
+export function supplierDue(c: WorkshopTimes, now = new Date()): string | null {
+  if (c.workshop_status !== 'sent_out') return null;
+  const today = dayOf(now);
+  const late = c.vendor_due && c.vendor_due < today ? `Supplier is late, expected back ${showDay(c.vendor_due)}` : null;
+  if (c.vendor_followup) return c.vendor_followup <= today ? late ?? 'Time to ask the supplier for an update' : null;
+  return c.vendor_due ? late : 'No date from the supplier yet';
+}
+
+/** Why the customer should hear from us today, or null. */
+export function customerDue(c: WorkshopTimes, now = new Date()): string | null {
+  if (!c.workshop_status || c.workshop_status === 'collected') return null;
+  if (c.workshop_status === 'ready') return c.ready_at && !(c.customer_updated_at && c.customer_updated_at >= c.ready_at) ? 'Ready, but the customer has not been told' : null;
+  const last = c.customer_updated_at ?? c.booked_in_at;
+  const days = last ? workdaysSince(dayOf(last), dayOf(now)) : 0;
+  return days >= (c.update_after_days ?? 3) ? `Customer has not heard from us for ${days} working days` : null;
+}
+
 /** Traffic light for the office list and dashboard. Pure, so it is easy to test and to tune with Rino. */
 export function ragFor(
-  c: { status: Status; due_at: Date | null; sent_at: Date | null; kind?: string; workshop_status?: string | null; ready_at?: Date | null; sent_out_at?: Date | null },
+  c: { status: Status; due_at: Date | null; sent_at: Date | null; kind?: string } & WorkshopTimes,
   now = new Date(),
 ): { rag: Rag; reason: string } {
   const min = (ms: number) => Math.round(ms / 60000);
@@ -236,9 +261,12 @@ export function ragFor(
     if (c.due_at && c.due_at < now && rank(c.status) < rank('done')) return { rag: 'red', reason: `Overdue by ${min(now.getTime() - c.due_at.getTime())} min` };
     if (c.workshop_status === 'ready') {
       const d = c.ready_at ? days(c.ready_at) : 0;
-      return d >= 7 ? { rag: 'red', reason: `Ready for collection for ${d} days` } : { rag: 'amber', reason: 'Ready, waiting for the customer to collect' };
+      return d >= 7 ? { rag: 'red', reason: `Ready for collection for ${d} days` } : { rag: 'amber', reason: customerDue(c, now) ?? 'Ready, waiting for the customer to collect' };
     }
     if (c.workshop_status === 'sent_out' && c.sent_out_at && days(c.sent_out_at) >= 14) return { rag: 'amber', reason: `At the supplier for ${days(c.sent_out_at)} days` };
+    if (c.workshop_status === 'sent_out' && c.vendor_due && c.vendor_due < dayOf(now)) return { rag: 'amber', reason: `Supplier is late, expected back ${showDay(c.vendor_due)}` };
+    const due = supplierDue(c, now) ?? customerDue(c, now);
+    if (due) return { rag: 'amber', reason: due };
     return { rag: 'green', reason: 'In the workshop' };
   }
   if (c.kind === 'delivery' && c.status === 'draft') return { rag: 'amber', reason: 'On paper, waiting for the signed copy' };

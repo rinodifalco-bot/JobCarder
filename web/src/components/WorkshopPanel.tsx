@@ -5,9 +5,10 @@ import { usePoll } from '../usePoll';
 import { WS_LABEL } from '../pages/Workshop';
 import { DeliveryList, type Delivery, type Person } from './DeliveryList';
 import { SendOut } from './SendOut';
+import { CustomerUpdate, SupplierChase, type UpdateJob } from './Updates';
 import { Combo, TextPick, useLists, warrantyText } from './Pick';
 
-export interface WorkshopFields {
+export interface WorkshopFields extends UpdateJob {
   kind: string; workshop_status: string | null; item_description: string | null; item_make: string | null; item_model: string | null;
   item_serial: string | null; item_accessories: string | null; item_condition: string | null; item_password: string | null;
   repair_vendor: string | null; vendor_ref: string | null; booked_in_at: string | null; sent_out_at: string | null; ready_at: string | null;
@@ -27,7 +28,7 @@ const NEXT: Record<string, string[]> = {
   collected: [],
 };
 
-export function WorkshopPanel({ c, act, people, me }: { people: Person[]; me: Me; c: WorkshopFields & { id: string; company_id: string; description: string; contact_name: string | null; customer_name: string }; act: (fn: () => Promise<unknown>, done: string) => void }) {
+export function WorkshopPanel({ c, act, people, me }: { people: Person[]; me: Me; c: WorkshopFields & { id: string; company_id: string; description: string }; act: (fn: () => Promise<unknown>, done: string) => void }) {
   const [form, setForm] = useState<string | null>(null);
   const { data: deliveries, refresh } = usePoll(() => api<Delivery[]>('GET', `/api/deliveries?jobId=${c.id}`), [c.id]);
   const [who, setWho] = useState('');
@@ -68,6 +69,7 @@ export function WorkshopPanel({ c, act, people, me }: { people: Person[]; me: Me
             act(async () => {}, person ? `Collection sent to ${person}'s phone.` : 'Collection made. Print the note for whoever collects it.');
           }} />
       )}
+      {can('workshop.manage') || can('cards.edit') ? <><SupplierChase key={`${c.id}-${c.sent_out_at}`} j={c} me={me} act={act} /><CustomerUpdate j={c} me={me} act={act} /></> : null}
       {!!deliveries?.length && <><h4>Deliveries and collections</h4><DeliveryList list={deliveries} people={people} onChanged={() => { refresh(); act(async () => {}, ''); }} /></>}
       {form === 'ready' && (
         <form className="sub" onSubmit={(e) => { e.preventDefault(); send('ready', { ...(found.trim() ? { faultFound: found.trim() } : {}), ...(fix.trim() ? { resolution: fix.trim() } : {}) }); }}>
