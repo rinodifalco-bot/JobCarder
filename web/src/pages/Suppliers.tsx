@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { api, can } from '../api';
+import { AddressFields, blankPlace, placeOf } from '../components/AddressFields';
 import { usePoll } from '../usePoll';
 
 export interface Supplier {
   id: string; name: string; contact_name: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; active: boolean; items_there: number;
+  building: string | null; street_no: string | null; street: string | null; suburb: string | null; town: string | null; postal_code: string | null;
 }
-const blank = { id: '', name: '', contactName: '', phone: '', email: '', address: '', notes: '' };
+const blank = { id: '', name: '', contactName: '', phone: '', email: '', notes: '', place: blankPlace };
 
 /** Suppliers that repair items. Their details fill in by themselves when something is sent out. */
 export function Suppliers() {
@@ -13,8 +15,8 @@ export function Suppliers() {
   const [f, setF] = useState<typeof blank | null>(null);
   const [err, setErr] = useState('');
   const manage = can('customers.edit') || can('workshop.manage');
-  const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF({ ...f!, [k]: e.target.value });
-  const open = (s: Supplier) => { setErr(''); setF({ id: s.id, name: s.name, contactName: s.contact_name ?? '', phone: s.phone ?? '', email: s.email ?? '', address: s.address ?? '', notes: s.notes ?? '' }); };
+  const set = (k: Exclude<keyof typeof blank, 'place'>) => (e: { target: { value: string } }) => setF({ ...f!, [k]: e.target.value });
+  const open = (s: Supplier) => { setErr(''); setF({ id: s.id, name: s.name, contactName: s.contact_name ?? '', phone: s.phone ?? '', email: s.email ?? '', notes: s.notes ?? '', place: placeOf(s) }); };
   const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); setF(null); refresh(); } catch (e) { setErr((e as Error).message); } };
   return (
     <main className="pad">
@@ -27,10 +29,10 @@ export function Suppliers() {
           <div className="grid2">
             <div><label htmlFor="sn">Name</label><input id="sn" value={f.name} onChange={set('name')} required autoFocus /></div>
             <div><label htmlFor="sp">Telephone</label><input id="sp" inputMode="tel" value={f.phone} onChange={set('phone')} /></div>
-            <div><label htmlFor="sa">Address</label><input id="sa" value={f.address} onChange={set('address')} /></div>
             <div><label htmlFor="sc">Contact person</label><input id="sc" value={f.contactName} onChange={set('contactName')} /></div>
             <div><label htmlFor="se">Email</label><input id="se" type="email" value={f.email} onChange={set('email')} /></div>
           </div>
+          <AddressFields id="sa" value={f.place} onChange={(up) => setF((old) => old && { ...old, place: up(old.place) })} />
           <label htmlFor="so">Notes (not printed)</label><textarea id="so" rows={2} value={f.notes} onChange={set('notes')} />
           <div className="actions"><button className="pri">Save</button><button type="button" onClick={() => setF(null)}>Cancel</button></div>
         </form>

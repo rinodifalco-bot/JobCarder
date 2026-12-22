@@ -9,6 +9,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { fullAddress, mapAddress, Place, PLACE_COLS, placeValues } from './address.js';
 import { addAuditRules } from './audit.js';
 import { tx, type Db, type Q } from './db.js';
 import { addEvent, cancelCard, HttpError, lockCard, notify, ragFor, sendCard, updateCard, type Actor } from './jobs.js';
@@ -28,14 +29,18 @@ addAuditRules({
 const opt = (max = 500) => z.string().trim().max(max).nullish().transform((v) => v || null);
 const Supplier = z.object({
   name: z.string().trim().min(1).max(200),
-  contactName: opt(200), phone: opt(50), email: opt(200), address: opt(), notes: opt(5000),
+  contactName: opt(200), phone: opt(50), email: opt(200), notes: opt(5000),
+  /** The address in parts, or (from older screens) on one line. */
+  place: Place.nullish(), address: opt(),
 });
-const COLS = { name: 'name', contactName: 'contact_name', phone: 'phone', email: 'email', address: 'address', notes: 'notes', active: 'active' } as const;
+const COLS = { name: 'name', contactName: 'contact_name', phone: 'phone', email: 'email', notes: 'notes', active: 'active' } as const;
+/** The whole address on one line. */
+const addressOf = (s: { place?: Place | null; address?: string | null }) => (s.place ? fullAddress(s.place) : s.address ?? null);
 const dup = (e: any): never => { throw e?.code === '23505' ? new HttpError(409, 'There is already a supplier with that name') : e; };
 
 const DeliveryBody = z.object({
   type: z.enum(['deliver', 'collect']),
-  supplier: z.object({ name: z.string().trim().min(1).max(200), contactName: opt(200), phone: opt(50), address: opt() }),
+  supplier: z.object({ name: z.string().trim().min(1).max(200), contactName: opt(200), phone: opt(50), place: Place.nullish(), address: opt() }),
   /** Driver or technician. Empty = paper note only. */
   assignedTo: z.string().uuid().nullish(),
   requestedBy: z.string().uuid().nullish(),
@@ -49,14 +54,16 @@ const DeliveryBody = z.object({
   note: opt(2000),
 });
 
-/** Find the supplier by name, or save a new one. Blanks in the saved details are filled in; what is there already stays. */
+/** Find the supplier by name, or save a new one. Blanks in the saved details are filled in; what is there already stays.
+ * An address saved on one line is replaced once it is given in parts. */
 async function saveSupplier(q: Q, s: z.infer<typeof DeliveryBody>['supplier']): Promise<{ id: string; name: string }> {
   const r = await q.query(
-    `INSERT INTO suppliers (name, contact_name, phone, address) VALUES ($1,$2,$3,$4)
+    `INSERT INTO suppliers (name, contact_name, phone, address, ${PLACE_COLS.join(', ')}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      ON CONFLICT (lower(name)) DO UPDATE SET active = true, updated_at = now(), contact_name = COALESCE(suppliers.contact_name, EXCLUDED.contact_name),
-       phone = COALESCE(suppliers.phone, EXCLUDED.phone), address = COALESCE(suppliers.address, EXCLUDED.address)
+       phone = COALESCE(suppliers.phone, EXCLUDED.phone),
+       ${['address', ...PLACE_COLS].map((c) => `${c} = CASE WHEN suppliers.address IS NULL OR (suppliers.town IS NULL AND EXCLUDED.town IS NOT NULL) THEN EXCLUDED.${c} ELSE suppliers.${c} END`).join(', ')}
      RETURNING id, name`,
-    [s.name, s.contactName, s.phone, s.address],
+    [s.name, s.contactName, s.phone, addressOf(s), ...placeValues(s.place)],
   );
   return r.rows[0];
 }
@@ -86,12 +93,12 @@ async function createDelivery(q: Q, actor: Actor, jobId: string, b: z.infer<type
     await q.query(
       `INSERT INTO job_cards (company_id, job_no, kind, parent_id, delivery_type, supplier_id, requested_by, status_before, customer_name, contact_name, contact_phone,
          site_address, job_type, description, due_at, item_description, item_make, item_model, item_serial, item_accessories, item_condition,
-         under_warranty, warranty_notes, vendor_ref, created_by)
-       VALUES ($1,$2,'delivery',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
+         under_warranty, warranty_notes, vendor_ref, created_by, map_address)
+       VALUES ($1,$2,'delivery',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id`,
       [
         job.company_id, no, jobId, b.type, supplier.id, b.requestedBy ?? actor.id, before, supplier.name, b.supplier.contactName, b.supplier.phone,
-        b.supplier.address, b.type === 'deliver' ? 'Delivery' : 'Collection', b.description, b.dueAt ?? null, job.item_description, job.item_make, job.item_model,
-        job.item_serial, b.accessories, b.condition, job.under_warranty, job.warranty_notes, b.vendorRef ?? job.vendor_ref, actor.id,
+        addressOf(b.supplier), b.type === 'deliver' ? 'Delivery' : 'Collection', b.description, b.dueAt ?? null, job.item_description, job.item_make, job.item_model,
+        job.item_serial, b.accessories, b.condition, job.under_warranty, job.warranty_notes, b.vendorRef ?? job.vendor_ref, actor.id, b.supplier.place ? mapAddress(b.supplier.place) : null,
       ],
     )
   ).rows[0].id as string;
@@ -167,18 +174,23 @@ export async function registerDeliveries(app: FastifyInstance, db: Db, { office,
   const editSuppliers = canAny('customers.edit', 'workshop.manage');
   app.post('/api/suppliers', { preHandler: editSuppliers }, async (req) => {
     const b = Supplier.parse(req.body);
-    const r = await db.query('INSERT INTO suppliers (name, contact_name, phone, email, address, notes) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [
-      b.name, b.contactName, b.phone, b.email, b.address, b.notes,
+    const r = await db.query(`INSERT INTO suppliers (name, contact_name, phone, email, notes, address, ${PLACE_COLS.join(', ')}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [
+      b.name, b.contactName, b.phone, b.email, b.notes, addressOf(b), ...placeValues(b.place),
     ]).catch(dup);
     return { id: r.rows[0].id };
   });
   app.patch('/api/suppliers/:id', { preHandler: editSuppliers }, async (req) => {
     const { id } = req.params as { id: string };
-    const b = Supplier.extend({ active: z.boolean() }).partial().parse(req.body) as Record<string, unknown>;
+    const b = Supplier.extend({ active: z.boolean() }).partial().parse(req.body);
     // Only what was sent: the schema turns a missing field into null.
     const keys = (Object.keys(COLS) as (keyof typeof COLS)[]).filter((k) => k in (req.body as object));
-    if (!keys.length) return { ok: true };
-    const r = await db.query(`UPDATE suppliers SET ${keys.map((k, i) => `${COLS[k]} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id::text = $1`, [id, ...keys.map((k) => b[k])]).catch(dup);
+    const set: [string, unknown][] = keys.map((k) => [COLS[k], b[k]]);
+    if (b.place || 'address' in (req.body as object)) {
+      const parts = placeValues(b.place);
+      set.push(['address', addressOf(b)], ...PLACE_COLS.map((c, i): [string, unknown] => [c, parts[i]]));
+    }
+    if (!set.length) return { ok: true };
+    const r = await db.query(`UPDATE suppliers SET ${set.map(([c], i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id::text = $1`, [id, ...set.map(([, v]) => v)]).catch(dup);
     if (!r.rowCount) throw new HttpError(404, 'Supplier not found');
     return { ok: true };
   });

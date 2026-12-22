@@ -1,7 +1,7 @@
 # Running JobCarder on your own server
 
 JobCarder runs as four small containers on one Linux server: the app, PostgreSQL, Caddy (HTTPS) and a backup job.
-Nothing depends on an outside cloud service.
+Nothing depends on an outside cloud service. Looking up addresses on Google is optional.
 
 ## What you need
 
@@ -43,6 +43,28 @@ git pull && docker compose up -d --build
 ```
 
 Database changes run automatically when the app starts.
+
+## Looking up addresses on Google (optional)
+
+Without this, supplier addresses are typed in by hand. Everything else works the same, including the Waze and Google Maps
+buttons on the phone.
+
+1. Go to <https://console.cloud.google.com>, sign in, make a project and add a billing account. Google asks for a card even
+   for free use. In December 2026 the first 10,000 lookups and the first 10,000 chosen addresses each month were free; see
+   [Google's prices](https://developers.google.com/maps/billing-and-pricing/pricing).
+2. Under **APIs & Services > Library** enable **Places API (New)**.
+3. Under **APIs & Services > Credentials** choose **Create credentials > API key**. Restrict the key to **Places API (New)**.
+   If the server has a fixed public IP address, restrict it to that address too.
+4. On the server, in the `jobcarder` folder, put the key in `.env`, with your own key after the `=`:
+
+   ```bash
+   sed -i '/^GOOGLE_MAPS_API_KEY=/d' .env && echo 'GOOGLE_MAPS_API_KEY=your-key' >> .env
+   ```
+
+5. Restart with `docker compose up -d`, or on a test install `sudo docker compose -f docker-compose.lan.yml up -d`.
+
+The key stays on the server. Google gets what is typed in the lookup box, nothing about jobs or customers. The server needs to
+reach `places.googleapis.com`. If Google can't be reached, the address can still be typed.
 
 ## Backups
 

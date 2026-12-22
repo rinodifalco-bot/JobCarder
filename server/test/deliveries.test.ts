@@ -153,6 +153,30 @@ test('a deleted job card still refuses edits', async () => {
   assert.equal((await h.call('admin', 'PATCH', `/api/cards/${job}`, { description: 'x' })).status, 400);
 });
 
+test('an address in parts is saved, printed in full, and sent to the phone without the unit', async () => {
+  const place = { building: 'Unit 4', streetNo: '12', street: 'Voortrekker Rd', suburb: 'Oakdale', town: 'Bellville', postalCode: '7530' };
+  const text = 'Unit 4, 12 Voortrekker Rd, Oakdale, Bellville, 7530';
+  // Saved on one line before: giving the parts replaces it.
+  const { id } = await ok('office', 'POST', '/api/suppliers', { name: 'Parts Place', phone: '1', address: 'Voortrekker Bellville' });
+  const saved = async () => (await ok('office', 'GET', '/api/suppliers')).find((s: any) => s.id === id);
+  const job = await item();
+  const d = (await ok('office', 'POST', `/api/cards/${job}/deliveries`, body({ supplier: { name: 'parts place', phone: '1', place }, assignedTo: h.users.piet.id }))).id;
+  assert.equal((await delivery(d)).address, text);
+  assert.deepEqual([(await saved()).address, (await saved()).street_no, (await saved()).town], [text, '12', 'Bellville']);
+  const phone = new FakePhone(h.call, 'piet');
+  await phone.syncAll();
+  assert.deepEqual([phone.cards.get(d).siteAddress, phone.cards.get(d).delivery.mapAddress], [text, '12 Voortrekker Rd, Oakdale, Bellville, 7530']);
+
+  // A different address on one note leaves the saved one alone; editing the supplier changes all of it.
+  const job2 = await item();
+  await ok('office', 'POST', `/api/cards/${job2}/deliveries`, body({ supplier: { name: 'Parts Place', phone: '1', place: { street: 'Other St', town: 'Paarl' } } }));
+  assert.equal((await saved()).address, text);
+  await ok('office', 'PATCH', `/api/suppliers/${id}`, { phone: '2' });
+  assert.equal((await saved()).address, text);
+  await ok('office', 'PATCH', `/api/suppliers/${id}`, { place: { street: 'Other St', town: 'Paarl' } });
+  assert.deepEqual([(await saved()).address, (await saved()).building, (await saved()).phone], ['Other St, Paarl', null, '2']);
+});
+
 test('upgrading keeps earlier send-outs and turns their repair shops into suppliers', async () => {
   const sql = await fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../migrations/011_suppliers_deliveries.sql'), 'utf8');
   const q = await h.db.connect();

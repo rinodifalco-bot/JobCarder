@@ -12,7 +12,7 @@ process.env.NODE_ENV = 'test';
 const BASE = process.env.TEST_DATABASE_BASE ?? 'postgres://postgres:postgres@localhost:5432';
 
 /** A fresh database + app per test file. */
-export async function setup() {
+export async function setup(cfg: { googleMapsKey?: string } = {}) {
   const name = `jobcarder_t_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   const admin = new pg.Client({ connectionString: `${BASE}/postgres` });
   await admin.connect();
@@ -30,7 +30,7 @@ export async function setup() {
   const db: Db = createPool(`${BASE}/${name}`);
   await runMigrations(db);
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'jobcarder-'));
-  const app = await buildApp(db, { port: 0, databaseUrl: '', jwtSecret: 'test-secret-test-secret-test-secret', dataDir, webDir: null, publicUrl: '' });
+  const app = await buildApp(db, { port: 0, databaseUrl: '', jwtSecret: 'test-secret-test-secret-test-secret', dataDir, webDir: null, publicUrl: '', ...cfg });
 
   const users: Record<string, { id: string; token: string }> = {};
   async function addUser(key: string, role: 'admin' | 'office' | 'tech', companies = ['lanlink', 'goconnect']) {

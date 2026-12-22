@@ -1,3 +1,4 @@
+import { googleNavigateUrl, wazeUrl } from '../maps';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { imageUrl, type Me } from '../api';
 import { DropInput } from '../components/Dropdown';
@@ -115,11 +116,13 @@ export function Job({ job: j, engine, me }: { job: JobView; engine: Engine; me: 
 }
 
 export function DirectionsAndCall({ j }: { j: JobView }) {
-  if (!j.contactPhone && !j.siteAddress) return null;
+  const goTo = j.kind === 'workshop' ? null : j.delivery?.mapAddress || j.siteAddress;
+  if (!j.contactPhone && !goTo) return null;
   return (
     <div className="phLinks">
       {j.contactPhone && <a className="btn" href={`tel:${j.contactPhone.replace(/[^\d+]/g, '')}`}>Call {j.contactName || j.contactPhone}</a>}
-      {j.siteAddress && j.kind !== 'workshop' && <a className="btn" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.siteAddress)}`}>Directions</a>}
+      {goTo && <a className="btn" target="_blank" rel="noreferrer" href={wazeUrl(goTo)}>Go with Waze</a>}
+      {goTo && <a className="btn" target="_blank" rel="noreferrer" href={googleNavigateUrl(goTo)}>Go with Google Maps</a>}
     </div>
   );
 }
