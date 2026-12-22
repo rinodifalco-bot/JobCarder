@@ -70,14 +70,14 @@ export function Workshop({ co }: { co: CompanyFilter }) {
   );
 }
 
-interface Customer { id: string; name: string; contact_name: string | null; phone: string | null }
+interface Customer { id: string; name: string; contact_name: string | null; phone: string | null; email: string | null }
 
 function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; onClose: () => void; onSaved: (id: string) => void }) {
   const dlg = useRef<HTMLDialogElement>(null);
   const due = new Date(Date.now() + 3 * 86400000);
   due.setHours(16, 0, 0, 0);
   const [f, setF] = useState({
-    companyId: defaultCompany, customerName: '', customerId: null as string | null, contactName: '', contactPhone: '', itemDescription: '', itemMake: '',
+    companyId: defaultCompany, customerName: '', customerId: null as string | null, contactName: '', contactPhone: '', contactEmail: '', itemDescription: '', itemMake: '',
     itemModel: '', itemSerial: '', itemAccessories: '', itemCondition: '', itemPassword: '', description: '', dueAt: isoToLocal(due.toISOString()),
     underWarranty: null as boolean | null, warrantyNotes: '',
   });
@@ -103,7 +103,7 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
   }, [f.customerId]);
   const pick = (name: string) => {
     const c = customers.find((x) => x.name === name);
-    setF(c ? { ...f, customerName: c.name, customerId: c.id, contactName: c.contact_name ?? f.contactName, contactPhone: c.phone ?? f.contactPhone } : { ...f, customerName: name, customerId: null });
+    setF(c ? { ...f, customerName: c.name, customerId: c.id, contactName: c.contact_name ?? f.contactName, contactPhone: c.phone ?? f.contactPhone, contactEmail: c.email ?? f.contactEmail } : { ...f, customerName: name, customerId: null });
   };
   return (
     <dialog ref={dlg} onClose={onClose} className="form">
@@ -111,10 +111,10 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
         e.preventDefault(); setErr(''); setBusy(true);
         try {
           let customerId = f.customerId;
-          if (!customerId) customerId = (await api<{ id: string }>('POST', '/api/customers', { companyId: f.companyId, name: f.customerName.trim(), contactName: f.contactName || null, phone: f.contactPhone || null })).id;
+          if (!customerId) customerId = (await api<{ id: string }>('POST', '/api/customers', { companyId: f.companyId, name: f.customerName.trim(), contactName: f.contactName || null, phone: f.contactPhone || null, email: f.contactEmail.trim() || null })).id;
           const r = await api<{ id: string }>('POST', '/api/cards', {
             companyId: f.companyId, kind: 'workshop', jobType: 'Workshop repair', customerId, customerName: f.customerName.trim(), contactName: f.contactName || null,
-            contactPhone: f.contactPhone || null, description: f.description.trim(), dueAt: localToIso(f.dueAt), itemDescription: f.itemDescription || null,
+            contactPhone: f.contactPhone || null, contactEmail: f.contactEmail.trim() || null, description: f.description.trim(), dueAt: localToIso(f.dueAt), itemDescription: f.itemDescription || null,
             itemMake: f.itemMake || null, itemModel: f.itemModel || null, itemSerial: f.itemSerial || null, itemAccessories: f.itemAccessories || null,
             itemCondition: f.itemCondition || null, itemPassword: f.itemPassword || null, underWarranty: f.underWarranty, warrantyNotes: f.warrantyNotes || null,
           });
@@ -135,6 +135,7 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
           <Combo id="bcn" label="Brought in by" value={f.contactName} options={contacts.map((p) => ({ value: p.name, hint: p.phone }))}
             onChange={(v) => { const p = contacts.find((x) => x.name === v); setF({ ...f, contactName: v, contactPhone: p?.phone ?? f.contactPhone }); }} />
           <div><label htmlFor="bcp">Contact number</label><input id="bcp" inputMode="tel" value={f.contactPhone} onChange={set('contactPhone')} /></div>
+          <div><label htmlFor="bce">Contact email</label><input id="bce" type="email" value={f.contactEmail} onChange={set('contactEmail')} /></div>
           <Combo id="bid" label="Item" placeholder="Laptop, router, NVR…" value={f.itemDescription} onChange={(v) => setF({ ...f, itemDescription: v })} options={L.item_type ?? []} required />
           <Combo id="bmk" label="Make" value={f.itemMake} onChange={(v) => setF({ ...f, itemMake: v })} options={L.item_make ?? []} />
           <Combo id="bmd" label="Model" value={f.itemModel} onChange={(v) => setF({ ...f, itemModel: v })} options={models} />

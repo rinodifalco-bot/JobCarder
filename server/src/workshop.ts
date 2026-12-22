@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Guards } from './perms.js';
 import { z } from 'zod';
 import { tx, type Db, type Q } from './db.js';
+import { addWorkdays, dayOf } from './dates.js';
 import { addEvent, forward, HttpError, lockCard, notify, type Actor, type Status } from './jobs.js';
 
 export const WORKSHOP_STATUSES = ['booked_in', 'diagnosing', 'awaiting_parts', 'in_repair', 'sent_out', 'back_from_vendor', 'ready', 'collected'] as const;
@@ -31,6 +32,9 @@ export const WorkshopChange = z.object({
   vendor: z.string().trim().max(200).optional(),
   vendorRef: z.string().trim().max(100).optional(),
   collectedBy: z.string().trim().max(200).optional(),
+  /** For an item going to a supplier: when it should be back, and when to ask how it is going. */
+  dueBack: z.string().date().nullish(),
+  followUp: z.string().date().nullish(),
   note: z.string().trim().max(2000).optional(),
   faultFound: z.string().trim().max(5000).optional(),
   resolution: z.string().trim().max(5000).optional(),
@@ -51,6 +55,8 @@ export async function changeWorkshopStatus(q: Q, actor: Actor, id: string, b: z.
   if (b.status === 'ready') sets.push('done_at = COALESCE(done_at, now())', "accounting_status = CASE WHEN accounting_status = 'none' THEN 'ready' ELSE accounting_status END");
   if (b.status === 'sent_out') {
     sets.push("repair_route = 'outsourced'");
+    vals.push(b.dueBack ?? null, b.followUp ?? addWorkdays(dayOf(new Date()), 3));
+    sets.push(`vendor_due = $${vals.length - 1}`, `vendor_followup = $${vals.length}`, 'vendor_status = NULL', 'vendor_replied_at = NULL');
     if (b.vendor) { vals.push(b.vendor); sets.push(`repair_vendor = $${vals.length}`); }
   }
   if (b.vendorRef) { vals.push(b.vendorRef); sets.push(`vendor_ref = $${vals.length}`); }

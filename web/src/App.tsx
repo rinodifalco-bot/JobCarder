@@ -13,6 +13,7 @@ import { Workshop } from './pages/Workshop';
 import { Label } from './pages/Label';
 import { Deliveries } from './pages/Deliveries';
 import { DeliveryNote } from './pages/DeliveryNote';
+import { Chase } from './pages/Chase';
 import { Suppliers } from './pages/Suppliers';
 import { Reports } from './pages/Reports';
 import { Audit } from './pages/Audit';
@@ -72,7 +73,7 @@ export function App() {
   if (section === 'delivery' && id) return <DeliveryNote id={id} />;
   type Link = [string, string];
   const groups: [string, (false | Link)[]][] = [
-    ['Jobs', [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['deliveries', 'Deliveries'], ['bible', 'Workshop bible'], ['dashboard', 'Dashboard']]],
+    ['Jobs', [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['deliveries', 'Deliveries'], ['chase', 'Chase today'], ['bible', 'Workshop bible'], ['dashboard', 'Dashboard']]],
     ['Stock', [['stock', 'Stock list'], ['stock/out', 'Take out'], ['stock/back', 'Bring back'], can('stock.manage') && ['stock/receive', 'Receive'], can('stock.manage') && ['stock/count', 'Count in'], ['stock/sales', 'Taken, not invoiced']]],
     ['Contacts & parts', [['customers', 'Customers'], ['suppliers', 'Suppliers'], ['parts', 'Parts and job kits']]],
     ['Accounts & reports', [(can('costing.edit') || can('accounts.capture')) && ['accounts', 'Accounts'], can('reports.view') && ['reports', 'Reports']]],
@@ -97,7 +98,7 @@ export function App() {
           <Menu label={me.name} className="last"><button type="button" onClick={() => { token.clear(); setMe(null); }}>Sign out</button></Menu>
         </nav>
       </header>
-      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : section === 'costing' && id ? <Costing id={id} /> : section === 'accounts' ? <Accounts co={co} /> : section === 'bible' ? <Bible /> : section === 'deliveries' ? <Deliveries co={co} /> : section === 'stock' ? <Stock key={id} page={id ?? 'list'} co={co} /> : section === 'suppliers' ? <Suppliers /> : <Jobs co={co} selected={id ?? null} me={me} />}
+      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : section === 'costing' && id ? <Costing id={id} /> : section === 'accounts' ? <Accounts co={co} /> : section === 'bible' ? <Bible /> : section === 'deliveries' ? <Deliveries co={co} /> : section === 'chase' ? <Chase co={co} me={me} /> : section === 'stock' ? <Stock key={id} page={id ?? 'list'} co={co} />: section === 'suppliers' ? <Suppliers /> : <Jobs co={co} selected={id ?? null} me={me} />}
     </>
   );
 }

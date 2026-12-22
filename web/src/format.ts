@@ -42,3 +42,7 @@ export function isoToLocal(d: string | null | undefined) {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`;
 }
+
+/** Dates without a time, as 'YYYY-MM-DD'. */
+export const today = () => isoToLocal(new Date().toISOString()).slice(0, 10);
+export const showDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' });

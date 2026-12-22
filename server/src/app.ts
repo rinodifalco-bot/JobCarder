@@ -5,6 +5,7 @@ import fastifyJwt from '@fastify/jwt';
 import fastifyStatic from '@fastify/static';
 import { z, ZodError } from 'zod';
 import { registerAddress } from './address.js';
+import { CONTACT_JOINS, CONTACTS, registerUpdates } from './updates.js';
 import type { Config } from './config.js';
 import { tx, type Db } from './db.js';
 import { addEvent, cancelCard, createCard, HttpError, lockCard, markDoneInOffice, notify, onPhone, ragFor, sendCard, updateCard, type Actor } from './jobs.js';
@@ -48,6 +49,7 @@ const CardCreate = z.object({
   siteAddress: z.string().max(500).nullish(),
   contactName: z.string().max(200).nullish(),
   contactPhone: z.string().max(50).nullish(),
+  contactEmail: z.string().trim().max(200).nullish(),
   jobType: z.string().max(100).nullish(),
   description: z.string().trim().min(1).max(10000),
   priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(),
@@ -268,8 +270,9 @@ export async function buildApp(db: Db, cfg: Config) {
       `SELECT c.id, c.job_no, c.company_id, c.kind, c.customer_name, c.site_address, c.job_type, c.priority, c.status, c.due_at,
               c.sent_at, c.updated_at, c.assigned_to, u.name AS tech_name, c.workshop_status, c.ready_at, c.sent_out_at, c.item_make, c.item_model,
               c.item_description, c.repair_vendor, c.booked_in_at, c.under_warranty,
+              c.customer_updated_at, c.vendor_due, c.vendor_followup, c.vendor_status, co.update_after_days,
               (SELECT max(last_seen_at) FROM devices d WHERE d.user_id = c.assigned_to) AS tech_last_seen
-       FROM job_cards c LEFT JOIN users u ON u.id = c.assigned_to
+       FROM job_cards c JOIN companies co ON co.id = c.company_id LEFT JOIN users u ON u.id = c.assigned_to
        WHERE c.deleted_at IS NULL AND ($1::text IS NULL OR c.company_id = $1)
          AND (CASE WHEN $2 = 'open' THEN c.status NOT IN ('signed', 'cancelled')
                    WHEN $2 = 'all' THEN true ELSE c.status = $2 END)
@@ -286,10 +289,10 @@ export async function buildApp(db: Db, cfg: Config) {
     const { id } = req.params as { id: string };
     const c = (
       await db.query(
-        `SELECT c.*, u.name AS tech_name, cr.name AS created_by_name, db.name AS deleted_by_name,
+        `SELECT c.*, u.name AS tech_name, cr.name AS created_by_name, db.name AS deleted_by_name, ${CONTACTS},
            (SELECT max(last_seen_at) FROM devices d WHERE d.user_id = c.assigned_to) AS tech_last_seen
          FROM job_cards c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users cr ON cr.id = c.created_by
-         LEFT JOIN users db ON db.id = c.deleted_by WHERE c.id = $1`,
+         LEFT JOIN users db ON db.id = c.deleted_by ${CONTACT_JOINS} WHERE c.id = $1`,
         [id],
       )
     ).rows[0];
@@ -398,8 +401,9 @@ export async function buildApp(db: Db, cfg: Config) {
     const cards = (
       await db.query(
         `SELECT c.id, c.job_no, c.company_id, c.customer_name, c.status, c.due_at, c.sent_at, c.assigned_to, u.name AS tech_name,
-                c.kind, c.parent_id, c.workshop_status, c.ready_at, c.sent_out_at
-         FROM job_cards c LEFT JOIN users u ON u.id = c.assigned_to
+                c.kind, c.parent_id, c.workshop_status, c.ready_at, c.sent_out_at,
+                c.booked_in_at, c.customer_updated_at, c.vendor_due, c.vendor_followup, co.update_after_days
+         FROM job_cards c JOIN companies co ON co.id = c.company_id LEFT JOIN users u ON u.id = c.assigned_to
          WHERE c.deleted_at IS NULL AND (c.status NOT IN ('draft', 'signed', 'cancelled') OR (c.kind = 'delivery' AND c.status = 'draft')) AND ($1::text IS NULL OR c.company_id = $1)`,
         [companyId ?? null],
       )
@@ -428,6 +432,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerBench(app, db, guards);
   await registerDeliveries(app, db, guards);
   await registerStock(app, db, guards);
+  registerUpdates(app, db, guards);
   registerAddress(app, cfg, guards);
 
   // ---------- technician sync ----------
