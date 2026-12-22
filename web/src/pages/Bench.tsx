@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { imageUrl, uploadPhoto } from '../api';
 import { dayhm, companyShort } from '../format';
-import { warrantyText } from '../components/Pick';
+import { DropInput } from '../components/Dropdown';
+import { TextPick, warrantyText } from '../components/Pick';
 import { WS_LABEL } from './Workshop';
 import { Hit, type BibleHit } from './Bible';
 
@@ -13,6 +14,7 @@ import { Hit, type BibleHit } from './Bible';
 
 const BENCH_KEY = 'jobcarder.bench';
 const IDLE_MS = 5 * 60000;
+const HOURS = ['0.25', '0.5', '0.75', '1', '1.5', '2', '2.5', '3', '4', '5', '6', '7', '8'];
 const STEPS = ['diagnosing', 'awaiting_parts', 'in_repair', 'ready'] as const;
 
 interface Person { id: string; name: string; role: string }
@@ -234,10 +236,12 @@ function JobView({ id, api, token, me, onBack }: { id: string; api: <T = any>(m:
   const [partQty, setPartQty] = useState('1');
   const [parts, setParts] = useState<{ id: string; name: string; code: string | null; unit: string | null }[]>([]);
   const [tag, setTag] = useState('During');
+  const [L, setL] = useState<Record<string, string[]>>({});
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(() => api<Detail>('GET', `/api/bench/jobs/${id}`).then((x) => { setD({ ...x, loadedAt: Date.now() }); setFix((f) => f ?? { found: x.fault_found ?? '', fix: x.resolution ?? '' }); }, (e) => setErr(e.message)), [id]);
   useEffect(() => { load(); api<BibleHit[]>('GET', `/api/cards/${id}/similar`).then(setSimilar, () => {}); }, [id]);
+  useEffect(() => { api<Record<string, string[]>>('GET', '/api/bench/lists').then(setL, () => {}); }, []);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
   useEffect(() => { const t = setTimeout(() => { api('GET', `/api/bench/parts?q=${encodeURIComponent(partQ)}`).then(setParts, () => {}); }, 200); return () => clearTimeout(t); }, [partQ]);
 
@@ -298,7 +302,7 @@ function JobView({ id, api, token, me, onBack }: { id: string; api: <T = any>(m:
               : <button className="pri big" onClick={() => act(async () => { const r = await api<{ stoppedOn: string | null }>('POST', `/api/bench/jobs/${id}/time/start`, {}); if (r.stoppedOn) setTimeout(() => setMsg(`Timer started. Your timer on ${r.stoppedOn} was stopped.`)); }, 'Timer started.')}>Start timer</button>}
           </div>
           <form className="row2" onSubmit={(e) => { e.preventDefault(); const h = Number(hours.replace(',', '.')); if (h > 0) act(() => api('POST', `/api/bench/jobs/${id}/time`, { hours: h }).then(() => setHours('')), `${h} h added.`); }}>
-            <input aria-label="Hours worked" inputMode="decimal" placeholder="Or add hours, e.g. 1.5" value={hours} onChange={(e) => setHours(e.target.value)} />
+            <DropInput label="Hours worked" inputMode="decimal" placeholder="Or add hours, e.g. 1.5" value={hours} onChange={setHours} options={HOURS} />
             <button className="sm">Add time</button>
           </form>
           {d.time.length > 0 && <p className="small">{d.time.map((t) => `${t.name} ${t.hours.toFixed(2)} h${t.running ? ' (running)' : ''}`).join(' · ')} · total {total.toFixed(2)} h</p>}
@@ -320,8 +324,8 @@ function JobView({ id, api, token, me, onBack }: { id: string; api: <T = any>(m:
               else act(() => api('PATCH', `/api/bench/jobs/${id}/fix`, { faultFound: fix.found.trim() || null, resolution: fix.fix.trim() || null }), 'Saved.');
             }}>
               {readyForm && <p className="alert amber">Before marking it ready: what was wrong and what fixed it? This goes into the workshop bible.</p>}
-              <label htmlFor="bff">What was wrong</label><textarea id="bff" rows={2} value={fix.found} onChange={(e) => setFix({ ...fix, found: e.target.value })} placeholder="e.g. DC jack cracked on the board" />
-              <label htmlFor="bfx">What fixed it</label><textarea id="bfx" rows={2} value={fix.fix} onChange={(e) => setFix({ ...fix, fix: e.target.value })} placeholder="e.g. Replaced DC jack" required={readyForm} />
+              <TextPick id="bff" label="What was wrong" choose="Add a common cause…" options={L.finding ?? []} rows={2} value={fix.found} onChange={(v) => setFix({ ...fix, found: v })} placeholder="e.g. DC jack cracked on the board" />
+              <TextPick id="bfx" label="What fixed it" choose="Add a common fix…" options={L.fix ?? []} rows={2} value={fix.fix} onChange={(v) => setFix({ ...fix, fix: v })} placeholder="e.g. Replaced DC jack" required={readyForm} />
               <div className="actions">
                 {readyForm ? <><button className="pri">Mark ready for collection</button><button type="button" onClick={() => setReadyForm(false)}>Cancel</button></> : <button>Save</button>}
               </div>
@@ -337,8 +341,7 @@ function JobView({ id, api, token, me, onBack }: { id: string; api: <T = any>(m:
             if (!partQ.trim() || !(qty > 0)) return;
             act(() => api('POST', `/api/bench/jobs/${id}/parts`, hit ? { partId: hit.id, qty } : { name: partQ.trim(), qty }).then(() => { setPartQ(''); setPartQty('1'); }), 'Part added.');
           }}>
-            <input aria-label="Part" list="bparts" placeholder="Part name or code" value={partQ} onChange={(e) => setPartQ(e.target.value)} />
-            <datalist id="bparts">{parts.map((p) => <option key={p.id} value={p.name}>{p.code ?? ''}</option>)}</datalist>
+            <DropInput label="Part" placeholder="Choose or type a part" value={partQ} onChange={setPartQ} options={parts.map((p) => ({ value: p.name, hint: p.code }))} />
             <input aria-label="Quantity" className="qty" inputMode="decimal" value={partQty} onChange={(e) => setPartQty(e.target.value)} />
             <button className="sm">Add part</button>
           </form>

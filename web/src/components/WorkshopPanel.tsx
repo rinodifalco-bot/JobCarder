@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, can } from '../api';
 import { dayhm } from '../format';
 import { WS_LABEL } from '../pages/Workshop';
-import { Combo, useLists, warrantyText } from './Pick';
+import { Combo, TextPick, useLists, warrantyText } from './Pick';
 
 export interface WorkshopFields {
   kind: string; workshop_status: string | null; item_description: string | null; item_make: string | null; item_model: string | null;
@@ -24,7 +24,7 @@ const NEXT: Record<string, string[]> = {
   collected: [],
 };
 
-export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; act: (fn: () => Promise<unknown>, done: string) => void }) {
+export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string; contact_name: string | null; customer_name: string }; act: (fn: () => Promise<unknown>, done: string) => void }) {
   const [form, setForm] = useState<string | null>(null);
   const [vendor, setVendor] = useState(c.repair_vendor ?? '');
   const [ref, setRef] = useState('');
@@ -70,15 +70,15 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string }; 
         <form className="sub" onSubmit={(e) => { e.preventDefault(); send('ready', { ...(found.trim() ? { faultFound: found.trim() } : {}), ...(fix.trim() ? { resolution: fix.trim() } : {}) }); }}>
           <h4>Ready for collection</h4>
           <p className="small mute">For the workshop bible, so the next person with this fault can look it up.</p>
-          <label htmlFor="wf">What was wrong</label><textarea id="wf" rows={2} value={found} onChange={(e) => setFound(e.target.value)} placeholder="e.g. DC jack cracked on the board" />
-          <label htmlFor="wx">What fixed it</label><textarea id="wx" rows={2} value={fix} onChange={(e) => setFix(e.target.value)} placeholder="e.g. Replaced DC jack and reflowed" />
+          <TextPick id="wf" label="What was wrong" choose="Add a common cause…" options={L.finding ?? []} rows={2} value={found} onChange={setFound} placeholder="e.g. DC jack cracked on the board" />
+          <TextPick id="wx" label="What fixed it" choose="Add a common fix…" options={L.fix ?? []} rows={2} value={fix} onChange={setFix} placeholder="e.g. Replaced DC jack and reflowed" />
           <div className="actions"><button className="pri sm">Mark as ready</button><button type="button" className="sm" onClick={() => setForm(null)}>Cancel</button></div>
         </form>
       )}
       {form === 'collected' && (
         <form className="sub" onSubmit={(e) => { e.preventDefault(); send('collected', { collectedBy: who }); }}>
           <h4>Hand over to the customer</h4>
-          <label htmlFor="ww">Collected by</label><input id="ww" value={who} onChange={(e) => setWho(e.target.value)} required />
+          <Combo id="ww" label="Collected by" placeholder="Choose or type a name" value={who} onChange={setWho} required options={[...new Set([c.contact_name, c.customer_name, 'Courier'].filter((x): x is string => !!x))]} />
           <div className="actions"><button className="pri sm">Mark as collected</button><button type="button" className="sm" onClick={() => setForm(null)}>Cancel</button></div>
         </form>
       )}

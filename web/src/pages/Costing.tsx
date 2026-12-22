@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, can } from '../api';
 import { dayhm, STATUS_LABEL } from '../format';
-import { warrantyText } from '../components/Pick';
+import { DropInput } from '../components/Dropdown';
+import { useLists, warrantyText } from '../components/Pick';
 
 interface Rate { id: string; name: string; rate: number; active: boolean }
 interface Person { id: string; name: string; role: string; active: boolean; labour_rate_id: string | null }
@@ -40,6 +41,7 @@ export function Costing({ id }: { id: string }) {
   const [invoiceNo, setInvoiceNo] = useState('');
   const [backReason, setBackReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const L = useLists();
   const [prefilled, setPrefilled] = useState(false);
 
   const load = (fresh?: Data) => {
@@ -163,7 +165,7 @@ export function Costing({ id }: { id: string }) {
                     <option value="">Choose…</option>{people.filter((p) => p.active || p.id === l.userId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</td>
                   <td>{locked ? rates.find((r) => r.id === l.rateId)?.name ?? '' : <select aria-label="Grade" value={l.rateId} onChange={(e) => pickRate(i, e.target.value)}>
                     <option value="">Choose…</option>{rates.filter((r) => r.active || r.id === l.rateId).map((r) => <option key={r.id} value={r.id}>{r.name} ({rand(r.rate)}/h)</option>)}</select>}</td>
-                </> : <td>{locked ? l.description : <input aria-label="Description" placeholder="Call-out fee, travel…" value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} />}</td>}
+                </> : <td>{locked ? l.description : <DropInput label="Description" placeholder="Call-out fee, travel…" value={l.description} onChange={(v) => setLine(i, { description: v })} options={L.charge ?? []} />}</td>}
                 <td className="num">{locked ? l.qty : <input aria-label={kind === 'labour' ? 'Hours' : 'Quantity'} className="money" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} />}</td>
                 <td className="num">{locked ? rand(num(l.price) || 0) : <input aria-label="Price" className="money" inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} />}</td>
                 <td className="num">{rand((num(l.qty) || 0) * (num(l.price) || 0))}</td>
@@ -210,7 +212,7 @@ export function Costing({ id }: { id: string }) {
             </form>
           )}
           <form className="row2" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); run(async () => { await api('POST', `/api/cards/${id}/costing/return`, { reason: backReason }); setBackReason(''); load(); }, 'Sent back for changes.'); }}>
-            <input aria-label="What needs changing" placeholder="What needs changing?" value={backReason} onChange={(e) => setBackReason(e.target.value)} required />
+            <DropInput label="What needs changing" placeholder="What needs changing?" value={backReason} onChange={setBackReason} options={L.return_reason ?? []} required />
             <button disabled={busy}>Send back for changes</button>
           </form>
         </div>

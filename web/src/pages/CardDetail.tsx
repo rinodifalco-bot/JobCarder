@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, can, imageUrl, uploadPhoto, type Me } from '../api';
-import { useLists, warrantyText } from '../components/Pick';
+import { Combo, TextPick, useLists, warrantyText } from '../components/Pick';
 import { ago, dayhm, dur, hm, isOnline, reached, STATUS_LABEL, STEPS } from '../format';
 import { usePoll } from '../usePoll';
 import { CardForm } from './CardForm';
@@ -139,17 +139,14 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
         <form className="sub" onSubmit={(e) => { e.preventDefault(); act(() => api('POST', `/api/cards/${c.id}/done`, { note: finishing }).then(() => setFinishing(null)), 'Marked done. You can now cost it and send it to accounts.'); }}>
           <h4>Mark {c.job_no} done</h4>
           <p className="mute small">For work finished without the phone app. The job history and audit log show that the office marked it done.</p>
-          <label htmlFor="fn">Note (optional)</label>
-          <input id="fn" value={finishing} onChange={(e) => setFinishing(e.target.value)} placeholder="e.g. Tech phoned in, all points tested" />
+          <Combo id="fn" label="Note (optional)" value={finishing} onChange={setFinishing} options={L.done_note ?? []} placeholder="e.g. Tech phoned in, all points tested" />
           <div className="actions"><button className="pri sm">Mark done</button><button type="button" className="sm" onClick={() => setFinishing(null)}>Cancel</button></div>
         </form>
       )}
       {cancelling && (
         <form className="sub" onSubmit={(e) => { e.preventDefault(); act(() => api('POST', `/api/cards/${c.id}/cancel`, { reason }).then(() => setCancelling(false)), 'Cancelled.'); }}>
           <h4>Cancel {c.job_no}</h4>
-          <label htmlFor="cr">Reason</label>
-          <input id="cr" list="crl" autoComplete="off" value={reason} onChange={(e) => setReason(e.target.value)} required placeholder="Choose or type a reason" />
-          <datalist id="crl">{(L.cancel_reason ?? []).map((r) => <option key={r} value={r} />)}</datalist>
+          <Combo id="cr" label="Reason" value={reason} onChange={setReason} options={L.cancel_reason ?? []} required placeholder="Choose or type a reason" />
           <div className="actions"><button className="pri sm">Cancel the job</button><button type="button" className="sm" onClick={() => setCancelling(false)}>Keep it</button></div>
         </form>
       )}
@@ -160,8 +157,8 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
           <h3>Diagnosis and fix</h3>
           {fixEdit ? (
             <form className="sub" onSubmit={(e) => { e.preventDefault(); act(() => api('PATCH', `/api/cards/${c.id}`, { faultFound: fixEdit.found.trim() || null, resolution: fixEdit.fix.trim() || null }).then(() => setFixEdit(null)), 'Saved to the workshop bible.'); }}>
-              <label htmlFor="ff">What was wrong</label><textarea id="ff" rows={2} value={fixEdit.found} onChange={(e) => setFixEdit({ ...fixEdit, found: e.target.value })} />
-              <label htmlFor="fx">What fixed it</label><textarea id="fx" rows={2} value={fixEdit.fix} onChange={(e) => setFixEdit({ ...fixEdit, fix: e.target.value })} />
+              <TextPick id="ff" label="What was wrong" choose="Add a common cause…" options={L.finding ?? []} rows={2} value={fixEdit.found} onChange={(v) => setFixEdit({ ...fixEdit, found: v })} />
+              <TextPick id="fx" label="What fixed it" choose="Add a common fix…" options={L.fix ?? []} rows={2} value={fixEdit.fix} onChange={(v) => setFixEdit({ ...fixEdit, fix: v })} />
               <div className="actions"><button className="pri sm">Save</button><button type="button" className="sm" onClick={() => setFixEdit(null)}>Cancel</button></div>
             </form>
           ) : (

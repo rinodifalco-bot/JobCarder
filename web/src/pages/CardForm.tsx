@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { isoToLocal, localToIso } from '../format';
-import { Warranty } from '../components/Pick';
+import { Combo, TextPick, useLists, Warranty } from '../components/Pick';
 
 interface User { id: string; name: string; role: string; active: boolean; companies: string[] | null }
 interface Customer { id: string; name: string; contact_name: string | null; phone: string | null; address: string | null }
@@ -24,6 +24,7 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
   const [contacts, setContacts] = useState<{ id: string; name: string; phone: string | null; active: boolean }[]>([]);
   const [jobTypes, setJobTypes] = useState<string[]>([]);
   const [err, setErr] = useState('');
+  const L = useLists();
   const [busy, setBusy] = useState(false);
   const due = new Date(Date.now() + 3 * 3600000);
   due.setMinutes(0, 0, 0);
@@ -59,10 +60,11 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
   }, [f.customerId]);
   useEffect(() => {
     const t = setTimeout(() => {
-      if (!edit && f.customerName.length >= 2) api<Customer[]>('GET', `/api/customers?companyId=${f.companyId}&q=${encodeURIComponent(f.customerName)}`).then(setCustomers);
+      // Once a customer is picked the dropdown offers all of them again, in case it was the wrong one.
+      if (!edit && !preset) api<Customer[]>('GET', `/api/customers?companyId=${f.companyId}&q=${encodeURIComponent(f.customerId ? '' : f.customerName.trim())}`).then(setCustomers);
     }, 250);
     return () => clearTimeout(t);
-  }, [f.customerName, f.companyId]);
+  }, [f.customerId ? '' : f.customerName, f.companyId]);
 
   const pickCustomer = (name: string) => {
     const c = customers.find((x) => x.name === name);
@@ -117,9 +119,8 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
             </select></div>
           <div><label htmlFor="type">Job type</label>
             <select id="type" value={f.jobType} onChange={set('jobType')}>{[...new Set([...jobTypes, ...(f.jobType ? [f.jobType] : [])])].map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div><label htmlFor="cust">Customer</label>
-            <input id="cust" list="custs" autoComplete="off" value={f.customerName} readOnly={!!edit || !!preset} onChange={(e) => pickCustomer(e.target.value)} required />
-            <datalist id="custs">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
+          <div><Combo id="cust" label="Customer" placeholder="Choose or type a new one" value={f.customerName} readOnly={!!edit || !!preset} onChange={pickCustomer} required
+            options={customers.map((c) => ({ value: c.name, hint: c.contact_name }))} />
             {f.customerName && !f.customerId && <span className="mute small">New customer, will be saved</span>}</div>
           {sites.length > 0 && (
             <div><label htmlFor="siteSel">Site</label>
@@ -128,9 +129,8 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
               </select></div>
           )}
           <div><label htmlFor="site">Site address</label><input id="site" value={f.siteAddress} onChange={set('siteAddress')} /></div>
-          <div><label htmlFor="cn">Contact on site</label><input id="cn" list="cnl" autoComplete="off" value={f.contactName}
-            onChange={(e) => { const p = contacts.find((x) => x.name === e.target.value); setF({ ...f, contactName: e.target.value, contactPhone: p?.phone ?? f.contactPhone }); }} />
-            <datalist id="cnl">{contacts.map((p) => <option key={p.id} value={p.name} />)}</datalist></div>
+          <Combo id="cn" label="Contact on site" value={f.contactName} options={contacts.map((p) => ({ value: p.name, hint: p.phone }))}
+            onChange={(v) => { const p = contacts.find((x) => x.name === v); setF({ ...f, contactName: v, contactPhone: p?.phone ?? f.contactPhone }); }} />
           <div><label htmlFor="cp">Contact number</label><input id="cp" inputMode="tel" value={f.contactPhone} onChange={set('contactPhone')} /></div>
           <div><label htmlFor="tech">Technician</label>
             <select id="tech" value={f.assignedTo} onChange={set('assignedTo')}>
@@ -140,8 +140,7 @@ export function CardForm({ defaultCompany, onClose, onSaved, edit, preset }: {
           <div><label htmlFor="pri">Priority</label>
             <select id="pri" value={f.priority} onChange={set('priority')}>{['low', 'normal', 'high', 'urgent'].map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}</select></div>
         </div>
-        <label htmlFor="desc">What needs doing</label>
-        <textarea id="desc" value={f.description} onChange={set('description')} required rows={4} />
+        <TextPick id="desc" label="What needs doing" choose="Add a common job…" options={L.job_task ?? []} value={f.description} onChange={(v) => setF({ ...f, description: v })} required rows={4} />
         <Warranty value={f.underWarranty} notes={f.warrantyNotes} onChange={(v, n) => setF({ ...f, underWarranty: v, warrantyNotes: n })} />
         {err && <p className="err" role="alert">{err}</p>}
         <div className="actions">

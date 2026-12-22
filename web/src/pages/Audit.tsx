@@ -69,10 +69,8 @@ export function Audit() {
     <main className="pad audit">
       <h1>Audit log</h1>
       <p className="mute small">Every change made in the office app: who did it, when, and what it said before and after. Entries can't be edited or removed, not even by an administrator. Work done on technicians' phones is in each job card's history.</p>
-      <div className="actions" role="group" aria-label="Show">
-        <button className={tab === 'log' ? 'pri' : ''} aria-pressed={tab === 'log'} onClick={() => setTab('log')}>Activity</button>
-        {can('cards.delete') && <button className={tab === 'deleted' ? 'pri' : ''} aria-pressed={tab === 'deleted'} onClick={() => setTab('deleted')}>Deleted job cards</button>}
-      </div>
+      {can('cards.delete') && <div className="show"><label htmlFor="ashow">Show</label>
+        <select id="ashow" value={tab} onChange={(e) => setTab(e.target.value as typeof tab)}><option value="log">Activity</option><option value="deleted">Deleted job cards</option></select></div>}
 
       {tab === 'log' ? (
         <>

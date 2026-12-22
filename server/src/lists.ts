@@ -13,6 +13,17 @@ export const LISTS = {
   condition: 'Condition when booked in',
   repair_vendor: 'Outside repair shops',
   cancel_reason: 'Reasons for cancelling',
+  job_task: 'Common jobs (what needs doing)',
+  fault: 'Common faults reported (workshop)',
+  finding: 'Common causes (what was wrong)',
+  fix: 'Common fixes (what fixed it)',
+  done_note: 'Notes when marking a job done',
+  charge: 'Other charges (costing)',
+  return_reason: 'Reasons for sending a costing back',
+  part_category: 'Part categories',
+  part_unit: 'Part units',
+  job_title: 'Job titles (team)',
+  contact_role: 'Customer contact roles',
 } as const;
 type ListName = keyof typeof LISTS;
 const ListParam = z.enum(Object.keys(LISTS) as [ListName, ...ListName[]]);
@@ -22,14 +33,23 @@ addAuditRules({
   'PATCH /api/lists/items/:id': { entity: 'pick_list', table: 'pick_lists', labelCol: 'value', idParam: 'id', action: 'list.edit', summary: 'Changed a dropdown choice' },
 });
 
+/** Active choices for every list, for the forms. */
+export async function activeLists(db: Db) {
+  const r = await db.query('SELECT list, value FROM pick_lists WHERE active ORDER BY list, sort, lower(value)');
+  const out: Record<string, string[]> = Object.fromEntries(Object.keys(LISTS).map((k) => [k, []]));
+  for (const row of r.rows) out[row.list]?.push(row.value);
+  return out;
+}
+
 export async function registerLists(app: FastifyInstance, db: Db, { office, can }: Guards) {
-  /** Active choices for every list, for the forms. */
-  app.get('/api/lists', { preHandler: office }, async () => {
-    const r = await db.query('SELECT list, value FROM pick_lists WHERE active ORDER BY list, sort, lower(value)');
-    const out: Record<string, string[]> = Object.fromEntries(Object.keys(LISTS).map((k) => [k, []]));
-    for (const row of r.rows) out[row.list]?.push(row.value);
-    return out;
-  });
+  app.get('/api/lists', { preHandler: office }, () => activeLists(db));
+
+  /** Models booked in before, so the model box can offer them. */
+  app.get('/api/item-models', { preHandler: office }, async () =>
+    (await db.query(
+      `SELECT min(item_make) AS make, min(item_model) AS model FROM job_cards
+       WHERE item_model <> '' AND deleted_at IS NULL GROUP BY lower(item_make), lower(item_model) ORDER BY count(*) DESC, 2 LIMIT 1000`,
+    )).rows);
 
   /** Everything, including removed choices, for the Settings page. */
   app.get('/api/lists/manage', { preHandler: can('settings.manage') }, async () => {

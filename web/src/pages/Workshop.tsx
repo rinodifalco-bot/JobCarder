@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, can, uploadPhoto } from '../api';
-import { Chips, Combo, useLists, Warranty } from '../components/Pick';
+import { Combo, MultiCombo, TextPick, useLists, useModels, Warranty } from '../components/Pick';
 import type { CompanyFilter } from '../App';
 import { companyShort, dayhm, isoToLocal, localToIso } from '../format';
 import { usePoll } from '../usePoll';
@@ -86,14 +86,20 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
   useEffect(() => { const u = photos.map((p) => URL.createObjectURL(p)); setThumbs(u); return () => u.forEach(URL.revokeObjectURL); }, [photos]);
   const [status, setStatus] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [contacts, setContacts] = useState<{ id: string; name: string; phone: string | null; active: boolean }[]>([]);
+  const models = useModels(f.itemMake);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   useEffect(() => { dlg.current?.showModal(); }, []);
   useEffect(() => {
-    const t = setTimeout(() => { if (f.customerName.length >= 2) api<Customer[]>('GET', `/api/customers?companyId=${f.companyId}&q=${encodeURIComponent(f.customerName)}`).then(setCustomers); }, 250);
+    const t = setTimeout(() => { api<Customer[]>('GET', `/api/customers?companyId=${f.companyId}&q=${encodeURIComponent(f.customerId ? '' : f.customerName.trim())}`).then(setCustomers); }, 250);
     return () => clearTimeout(t);
-  }, [f.customerName, f.companyId]);
+  }, [f.customerId ? '' : f.customerName, f.companyId]);
+  useEffect(() => {
+    if (!f.customerId) { setContacts([]); return; }
+    api<{ contacts: typeof contacts }>('GET', `/api/customers/${f.customerId}`).then((c) => setContacts(c.contacts.filter((x) => x.active)));
+  }, [f.customerId]);
   const pick = (name: string) => {
     const c = customers.find((x) => x.name === name);
     setF(c ? { ...f, customerName: c.name, customerId: c.id, contactName: c.contact_name ?? f.contactName, contactPhone: c.phone ?? f.contactPhone } : { ...f, customerName: name, customerId: null });
@@ -122,21 +128,21 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
       }}>
         <h2>Book in an item</h2>
         <div className="grid2">
-          <div><label htmlFor="bco">Company</label><select id="bco" value={f.companyId} onChange={set('companyId')}>
+          <div><label htmlFor="bco">Company</label><select id="bco" value={f.companyId} onChange={(e) => setF({ ...f, companyId: e.target.value, customerId: null })}>
             <option value="lanlink">LAN Link Networking</option><option value="goconnect">Go Connect Communications</option></select></div>
-          <div><label htmlFor="bcu">Customer</label><input id="bcu" list="bcus" autoComplete="off" value={f.customerName} onChange={(e) => pick(e.target.value)} required />
-            <datalist id="bcus">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist></div>
-          <div><label htmlFor="bcn">Brought in by</label><input id="bcn" value={f.contactName} onChange={set('contactName')} /></div>
+          <Combo id="bcu" label="Customer" placeholder="Choose or type a new one" value={f.customerName} onChange={pick} required options={customers.map((c) => ({ value: c.name, hint: c.contact_name }))} />
+          <Combo id="bcn" label="Brought in by" value={f.contactName} options={contacts.map((p) => ({ value: p.name, hint: p.phone }))}
+            onChange={(v) => { const p = contacts.find((x) => x.name === v); setF({ ...f, contactName: v, contactPhone: p?.phone ?? f.contactPhone }); }} />
           <div><label htmlFor="bcp">Contact number</label><input id="bcp" inputMode="tel" value={f.contactPhone} onChange={set('contactPhone')} /></div>
           <Combo id="bid" label="Item" placeholder="Laptop, router, NVR…" value={f.itemDescription} onChange={(v) => setF({ ...f, itemDescription: v })} options={L.item_type ?? []} required />
           <Combo id="bmk" label="Make" value={f.itemMake} onChange={(v) => setF({ ...f, itemMake: v })} options={L.item_make ?? []} />
-          <div><label htmlFor="bmd">Model</label><input id="bmd" value={f.itemModel} onChange={set('itemModel')} /></div>
+          <Combo id="bmd" label="Model" value={f.itemModel} onChange={(v) => setF({ ...f, itemModel: v })} options={models} />
           <div><label htmlFor="bsn">Serial number</label><input id="bsn" value={f.itemSerial} onChange={set('itemSerial')} /></div>
           <div><label htmlFor="bpw">Password (if given)</label><input id="bpw" autoComplete="off" value={f.itemPassword} onChange={set('itemPassword')} /></div>
           <div><label htmlFor="bdu">Promised by</label><input id="bdu" type="datetime-local" value={f.dueAt} onChange={set('dueAt')} /></div>
         </div>
-        <Chips id="bac" label="Accessories left with it" placeholder="Tap below or type" value={f.itemAccessories} onChange={(v) => setF({ ...f, itemAccessories: v })} options={L.accessory ?? []} />
-        <Chips id="bcd" label="Condition when booked in" placeholder="Tap below or type" value={f.itemCondition} onChange={(v) => setF({ ...f, itemCondition: v })} options={L.condition ?? []} />
+        <MultiCombo id="bac" label="Accessories left with it" placeholder="Tick or type" value={f.itemAccessories} onChange={(v) => setF({ ...f, itemAccessories: v })} options={L.accessory ?? []} />
+        <MultiCombo id="bcd" label="Condition when booked in" placeholder="Tick or type" value={f.itemCondition} onChange={(v) => setF({ ...f, itemCondition: v })} options={L.condition ?? []} />
         <span className="lbl">Photos of its condition</span>
         <div className="photoPick">
           <label className="btn" htmlFor="bph">Take or choose photos</label>
@@ -145,7 +151,7 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
           {photos.length > 0 && <button type="button" className="sm" onClick={() => setPhotos([])}>Clear photos</button>}
         </div>
         <Warranty value={f.underWarranty} notes={f.warrantyNotes} onChange={(v, n) => setF({ ...f, underWarranty: v, warrantyNotes: n })} />
-        <label htmlFor="bds">Fault reported</label><textarea id="bds" rows={3} value={f.description} onChange={set('description')} required />
+        <TextPick id="bds" label="Fault reported" choose="Add a common fault…" options={L.fault ?? []} rows={3} value={f.description} onChange={(v) => setF({ ...f, description: v })} required />
         {err && <p className="err">{err}</p>}
         {busy && status && <p className="mute" role="status">{status}</p>}
         <div className="actions"><button className="pri" disabled={busy}>Book in and print label</button><button type="button" onClick={() => dlg.current?.close()}>Cancel</button></div>

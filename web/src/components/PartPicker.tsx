@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { DropInput } from './Dropdown';
 
 export interface CatalogPart { id: string; code: string | null; name: string; unit: string | null; category: string | null; active: boolean }
 interface Kit { id: string; name: string; active: boolean; items: { name: string; qty: number }[] }
@@ -27,9 +28,7 @@ export function PartPicker({ onAdd }: { onAdd: (body: Record<string, unknown>) =
   return (
     <div className="picker">
       <div className="row2">
-        <input list="partlist" aria-label="Part" placeholder="Part name or code" value={text} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
-        <datalist id="partlist">{parts.map((p) => <option key={p.id} value={label(p)} />)}</datalist>
+        <DropInput label="Part" placeholder="Choose or type a part" value={text} onChange={setText} onEnter={add} options={parts.map((p) => ({ value: label(p), hint: p.category }))} />
         <input aria-label="Quantity" type="number" min="0.01" step="any" className="qty" value={qty} onChange={(e) => setQty(e.target.value)} />
         <button type="button" className="sm" onClick={add} disabled={!text.trim()}>Add part</button>
       </div>

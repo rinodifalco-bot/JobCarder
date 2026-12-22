@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, can } from '../api';
 import type { CatalogPart } from '../components/PartPicker';
+import { Combo, useLists } from '../components/Pick';
 import { usePoll } from '../usePoll';
 
 interface Part extends CatalogPart { cost_price: number | null; sell_price: number | null }
@@ -19,6 +20,8 @@ export function Parts() {
   const num = (s: string) => (s.trim() === '' ? null : Number(s));
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const allParts = parts ?? [];
+  const L = useLists();
+  const choices = (list: string, used: (string | null)[]) => [...new Set([...(L[list] ?? []), ...used.filter((x): x is string => !!x)])];
 
   return (
     <main className="pad parts">
@@ -56,9 +59,8 @@ export function Parts() {
             <div className="grid2">
               <div><label htmlFor="pn">Name</label><input id="pn" value={f.name} onChange={set('name')} required /></div>
               <div><label htmlFor="pc">Code</label><input id="pc" value={f.code} onChange={set('code')} /></div>
-              <div><label htmlFor="pcat">Category</label><input id="pcat" list="cats" value={f.category} onChange={set('category')} />
-                <datalist id="cats">{[...new Set(allParts.map((p) => p.category).filter(Boolean))].map((c) => <option key={c!} value={c!} />)}</datalist></div>
-              <div><label htmlFor="pu">Unit</label><input id="pu" placeholder="each, m, box" value={f.unit} onChange={set('unit')} /></div>
+              <Combo id="pcat" label="Category" value={f.category} onChange={(v) => setF({ ...f, category: v })} options={choices('part_category', allParts.map((p) => p.category))} />
+              <Combo id="pu" label="Unit" placeholder="each, m, box" value={f.unit} onChange={(v) => setF({ ...f, unit: v })} options={choices('part_unit', allParts.map((p) => p.unit))} />
               <div><label htmlFor="pcp">Cost price (R)</label><input id="pcp" type="number" step="0.01" min="0" value={f.costPrice} onChange={set('costPrice')} /></div>
               <div><label htmlFor="psp">Sell price (R)</label><input id="psp" type="number" step="0.01" min="0" value={f.sellPrice} onChange={set('sellPrice')} /></div>
             </div>

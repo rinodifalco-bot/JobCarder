@@ -3,6 +3,8 @@ import { api, can } from '../api';
 import type { CompanyFilter } from '../App';
 import { companyShort, dayhm, STATUS_LABEL } from '../format';
 import { usePoll } from '../usePoll';
+import { DropInput } from '../components/Dropdown';
+import { useLists } from '../components/Pick';
 import { CardForm } from './CardForm';
 
 interface Row { id: string; company_id: string; name: string; contact_name: string | null; phone: string | null; site_count: number; open_jobs: number; active: boolean }
@@ -81,6 +83,7 @@ function CustomerDetail({ id, onChanged }: { id: string; onChanged: () => void }
   const { data: c, refresh } = usePoll(() => api<Detail>('GET', `/api/customers/${id}`), [id], 30000);
   const [editing, setEditing] = useState(false);
   const [newJob, setNewJob] = useState(false);
+  const L = useLists();
   const [site, setSite] = useState<Partial<Site> | null>(null);
   const [contact, setContact] = useState<Partial<Contact> | null>(null);
   if (!c) return <div className="panel"><p className="mute">Loading…</p></div>;
@@ -110,6 +113,7 @@ function CustomerDetail({ id, onChanged }: { id: string; onChanged: () => void }
             <button className="sm" onClick={async () => { await api('PATCH', `/api/sites/${s.id}`, { active: !s.active }); done(); }}>{s.active ? 'Remove' : 'Restore'}</button></div>}</li>
       ))}</ul>
       {site ? <SubForm title={site.id ? 'Edit site' : 'Add a site'} fields={[['name', 'Site name', true], ['address', 'Address'], ['contact_name', 'Contact on site'], ['contact_phone', 'Contact number'], ['notes', 'Access notes']]}
+        options={{ contact_name: c.contacts.filter((p) => p.active).map((p) => p.name) }}
         value={site} onCancel={() => setSite(null)} onSave={async (v) => {
           const body = { name: v.name, address: v.address, contactName: v.contact_name, contactPhone: v.contact_phone, notes: v.notes };
           if (site.id) await api('PATCH', `/api/sites/${site.id}`, body); else await api('POST', `/api/customers/${c.id}/sites`, body);
@@ -123,6 +127,7 @@ function CustomerDetail({ id, onChanged }: { id: string; onChanged: () => void }
             <button className="sm" onClick={async () => { await api('PATCH', `/api/contacts/${p.id}`, { active: !p.active }); done(); }}>{p.active ? 'Remove' : 'Restore'}</button></div>}</li>
       ))}</ul>
       {contact ? <SubForm title={contact.id ? 'Edit contact' : 'Add a contact'} fields={[['name', 'Name', true], ['role', 'Role (e.g. Accounts)'], ['phone', 'Phone'], ['email', 'Email']]}
+        options={{ role: L.contact_role ?? [] }}
         value={contact} onCancel={() => setContact(null)} onSave={async (v) => {
           const body = { name: v.name, role: v.role, phone: v.phone, email: v.email };
           if (contact.id) await api('PATCH', `/api/contacts/${contact.id}`, body); else await api('POST', `/api/customers/${c.id}/contacts`, body);
@@ -139,8 +144,8 @@ function CustomerDetail({ id, onChanged }: { id: string; onChanged: () => void }
   );
 }
 
-function SubForm({ title, fields, value, onSave, onCancel }: {
-  title: string; fields: [string, string, boolean?][]; value: Record<string, any>; onSave: (v: Record<string, string | null>) => Promise<void>; onCancel: () => void;
+function SubForm({ title, fields, options = {}, value, onSave, onCancel }: {
+  title: string; fields: [string, string, boolean?][]; options?: Record<string, string[]>; value: Record<string, any>; onSave: (v: Record<string, string | null>) => Promise<void>; onCancel: () => void;
 }) {
   const [v, setV] = useState<Record<string, string>>(Object.fromEntries(fields.map(([k]) => [k, value[k] ?? ''])));
   const [err, setErr] = useState('');
@@ -151,7 +156,9 @@ function SubForm({ title, fields, value, onSave, onCancel }: {
     }}>
       <h4>{title}</h4>
       <div className="grid2">{fields.map(([k, l, req]) => (
-        <div key={k}><label htmlFor={`sf-${k}`}>{l}</label><input id={`sf-${k}`} value={v[k]} required={!!req} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></div>
+        <div key={k}><label htmlFor={`sf-${k}`}>{l}</label>{options[k]?.length
+          ? <DropInput id={`sf-${k}`} value={v[k]} required={!!req} options={options[k]} onChange={(x) => setV({ ...v, [k]: x })} />
+          : <input id={`sf-${k}`} value={v[k]} required={!!req} onChange={(e) => setV({ ...v, [k]: e.target.value })} />}</div>
       ))}</div>
       {err && <p className="err">{err}</p>}
       <div className="actions"><button className="pri sm">Save</button><button type="button" className="sm" onClick={onCancel}>Cancel</button></div>
