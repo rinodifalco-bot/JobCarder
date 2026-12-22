@@ -34,6 +34,25 @@ describe('dropdown lists', () => {
   });
 });
 
+describe('choices for the other form fields', () => {
+  test('every list except repair shops starts with choices', async () => {
+    const lists = (await h.call('office', 'GET', '/api/lists')).body;
+    for (const [name, values] of Object.entries<string[]>(lists)) if (name !== 'repair_vendor') assert.ok(values.length > 2, name);
+    const manage = (await h.call('admin', 'GET', '/api/lists/manage')).body;
+    assert.deepEqual(Object.keys(manage.lists).sort(), Object.keys(lists).sort());
+  });
+
+  test('models booked in before are offered once, with their make', async () => {
+    for (const itemModel of ['hAP ax2', 'HAP AX2']) {
+      await h.call('office', 'POST', '/api/cards', { companyId: 'lanlink', kind: 'workshop', customerName: 'Karoo', description: 'x', itemDescription: 'Router', itemMake: 'MikroTik', itemModel });
+    }
+    const models = (await h.call('office', 'GET', '/api/item-models')).body;
+    assert.equal(models.length, 1);
+    assert.equal(models[0].make, 'MikroTik');
+    assert.equal(models[0].model.toLowerCase(), 'hap ax2');
+  });
+});
+
 describe('warranty and booking-in photos', () => {
   test('warranty is kept on a booked-in item and can be changed later', async () => {
     const card = (await h.call('office', 'POST', '/api/cards', {

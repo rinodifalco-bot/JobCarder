@@ -34,7 +34,8 @@ time it really happened.
   accounts capture it in Omnibooks by hand and mark it with the invoice number (or send it back).
 - **Workshop bible:** search every finished job for a fault and see what was wrong and what fixed it. Marking a
   workshop item ready asks for both. New workshop cards show similar past faults.
-- **Dropdown lists** (Settings): item types, makes, accessories, condition, repair shops, cancel reasons.
+- **Dropdown lists** (Settings): the choices offered in the forms, e.g. item types, makes, common jobs, faults and fixes,
+  charges, part units. People can still type something that isn't in a list. Models come from items booked in before.
 
 ## Workshop bench (no phone needed)
 

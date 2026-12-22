@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from 'react';
-import { lists } from '../api';
+import { useEffect, useState } from 'react';
+import { api, lists } from '../api';
+import { DropInput } from './Dropdown';
 
 export function useLists() {
   const [l, setL] = useState<Record<string, string[]>>({});
@@ -7,33 +8,39 @@ export function useLists() {
   return l;
 }
 
-/** A text box with a dropdown of choices from a list. Anything else can still be typed. */
-export function Combo({ id, label, value, onChange, options, placeholder, required }: {
-  id: string; label: string; value: string; onChange: (v: string) => void; options: string[]; placeholder?: string; required?: boolean;
+/** A labelled text box with a dropdown of choices. Anything else can still be typed. */
+export function Combo({ id, label, ...rest }: { id: string; label: string } & Omit<Parameters<typeof DropInput>[0], 'id' | 'label' | 'multi'>) {
+  return <div><label htmlFor={id}>{label}</label><DropInput id={id} {...rest} /></div>;
+}
+
+/** A dropdown where several choices can be ticked, e.g. accessories or condition. The text stays editable. */
+export function MultiCombo({ id, label, ...rest }: { id: string; label: string } & Omit<Parameters<typeof DropInput>[0], 'id' | 'label' | 'multi'>) {
+  return <div><label htmlFor={id}>{label}</label><DropInput id={id} multi {...rest} /></div>;
+}
+
+/** A larger text box with a dropdown of common phrases above it. Picking one adds it as a new line. */
+export function TextPick({ id, label, value, onChange, options, choose, rows, placeholder, required }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; options: string[]; choose: string; rows: number; placeholder?: string; required?: boolean;
 }) {
-  const listId = useId();
   return (
-    <div><label htmlFor={id}>{label}</label>
-      <input id={id} list={listId} autoComplete="off" value={value} placeholder={placeholder} required={required} onChange={(e) => onChange(e.target.value)} />
-      <datalist id={listId}>{options.map((o) => <option key={o} value={o} />)}</datalist></div>
+    <>
+      <label htmlFor={id}>{label}</label>
+      {options.length > 0 && (
+        <select className="phrase" aria-label={`${label}: ${choose}`} value="" onChange={(e) => onChange(value.trim() ? `${value.trimEnd()}\n${e.target.value}` : e.target.value)}>
+          <option value="" disabled>{choose}</option>{options.map((o) => <option key={o}>{o}</option>)}
+        </select>
+      )}
+      <textarea id={id} rows={rows} value={value} placeholder={placeholder} required={required} onChange={(e) => onChange(e.target.value)} />
+    </>
   );
 }
 
-/** Tap choices to add them to a comma-separated text, e.g. accessories or condition. The text stays editable. */
-export function Chips({ id, label, value, onChange, options, placeholder }: {
-  id: string; label: string; value: string; onChange: (v: string) => void; options: string[]; placeholder?: string;
-}) {
-  const parts = value.split(',').map((s) => s.trim()).filter(Boolean);
-  const has = (o: string) => parts.some((p) => p.toLowerCase() === o.toLowerCase());
-  const toggle = (o: string) => onChange((has(o) ? parts.filter((p) => p.toLowerCase() !== o.toLowerCase()) : [...parts, o]).join(', '));
-  return (
-    <div className="chipsField"><label htmlFor={id}>{label}</label>
-      <input id={id} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
-      {options.length > 0 && <div className="chips" role="group" aria-label={`${label}: quick choices`}>
-        {options.map((o) => <button type="button" key={o} className="chipBtn" aria-pressed={has(o)} onClick={() => toggle(o)}>{o}</button>)}
-      </div>}
-    </div>
-  );
+/** Models booked in before, for the make that is filled in (or all of them when there is no make yet). */
+export function useModels(make: string) {
+  const [all, setAll] = useState<{ make: string | null; model: string }[]>([]);
+  useEffect(() => { api<typeof all>('GET', '/api/item-models').then(setAll, () => {}); }, []);
+  const m = make.trim().toLowerCase();
+  return [...new Set(all.filter((x) => !m || x.make?.toLowerCase() === m).map((x) => x.model))];
 }
 
 /** Under warranty: yes / no / not known. */

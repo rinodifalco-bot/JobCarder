@@ -51,10 +51,10 @@ export function Reports({ co }: { co: CompanyFilter }) {
     <main className="pad reports">
       <div className="dhead">
         <h1>Reports</h1>
-        <div className="seg light" role="group" aria-label="Period">
-          {PRESETS.map(([k, l]) => <button key={k} aria-pressed={preset === k} onClick={() => setPreset(k)}>{l}</button>)}
-          <button aria-pressed={preset === 'custom'} onClick={() => setPreset('custom')}>Custom</button>
-        </div>
+        <div className="show"><label htmlFor="period">Period</label>
+          <select id="period" value={preset} onChange={(e) => setPreset(e.target.value)}>
+            {PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value="custom">Choose dates…</option>
+          </select></div>
       </div>
       {preset === 'custom' && <div className="bar"><label className="inl">From <input type="date" value={custom[0]} onChange={(e) => setCustom([e.target.value, custom[1]])} /></label>
         <label className="inl">To <input type="date" value={custom[1]} onChange={(e) => setCustom([custom[0], e.target.value])} /></label></div>}

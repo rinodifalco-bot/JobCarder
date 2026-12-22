@@ -16,8 +16,11 @@ import { Audit } from './pages/Audit';
 import { Costing } from './pages/Costing';
 import { Accounts } from './pages/Accounts';
 import { Bible } from './pages/Bible';
+import { Menu } from './components/Dropdown';
 
 export type CompanyFilter = 'all' | 'lanlink' | 'goconnect';
+
+const COMPANIES: [CompanyFilter, string][] = [['all', 'Both companies'], ['lanlink', 'LAN Link'], ['goconnect', 'Go Connect']];
 
 function useHash() {
   const [hash, setHash] = useState(location.hash.slice(1) || '/jobs');
@@ -58,23 +61,30 @@ export function App() {
   const [section, id] = hash.split('/').filter(Boolean);
   if (section === 'print' && id) return <Print id={id} />;
   if (section === 'label' && id) return <Label id={id} />;
-  const all: (false | [string, string])[] = [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['bible', 'Workshop bible'], ['customers', 'Customers'], ['parts', 'Parts'], ['dashboard', 'Dashboard'],
-    can('reports.view') && ['reports', 'Reports'], (can('costing.edit') || can('accounts.capture')) && ['accounts', 'Accounts'], ['team', 'Team'], can('settings.manage') && ['settings', 'Settings'], can('audit.view') && ['audit', 'Audit log']];
-  const nav = all.filter((x): x is [string, string] => !!x);
+  type Link = [string, string];
+  const groups: [string, (false | Link)[]][] = [
+    ['Jobs', [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['bible', 'Workshop bible'], ['dashboard', 'Dashboard']]],
+    ['Customers & parts', [['customers', 'Customers'], ['parts', 'Parts and job kits']]],
+    ['Accounts & reports', [(can('costing.edit') || can('accounts.capture')) && ['accounts', 'Accounts'], can('reports.view') && ['reports', 'Reports']]],
+    ['Admin', [['team', 'Team'], can('settings.manage') && ['settings', 'Settings'], can('audit.view') && ['audit', 'Audit log']]],
+  ];
+  const here = section === 'costing' ? 'accounts' : section ?? 'jobs';
+  const link = ([k, l]: Link) => <a key={k} href={`#/${k}`} aria-current={here === k ? 'page' : undefined}>{l}</a>;
   return (
     <>
       <header className="top">
         <a href="#/jobs" className="brand">JobCarder</a>
-        <div className="seg" role="group" aria-label="Company">
-          {(['all', 'lanlink', 'goconnect'] as const).map((k) => (
-            <button key={k} aria-pressed={co === k} onClick={() => setCo(k)}>
-              {k === 'all' ? 'Both companies' : k === 'lanlink' ? 'LAN Link' : 'Go Connect'}
-            </button>
-          ))}
-        </div>
-        <nav>
-          {nav.map(([k, l]) => <a key={k} href={`#/${k}`} aria-current={section === k ? 'page' : undefined}>{l}</a>)}
-          <button className="link" onClick={() => { token.clear(); setMe(null); }}>Sign out</button>
+        <Menu label={COMPANIES.find(([k]) => k === co)?.[1] ?? 'Both companies'} className="company">
+          {COMPANIES.map(([k, l]) => <button key={k} type="button" aria-pressed={co === k} onClick={() => setCo(k)}>{l}</button>)}
+        </Menu>
+        <nav aria-label="Main">
+          {groups.map(([title, items]) => {
+            const links = items.filter((x): x is Link => !!x);
+            // Someone with few permissions may have a single page here: a plain link is quicker than a menu of one.
+            if (links.length < 2) return links.map(link);
+            return <Menu key={title} label={title} current={links.some(([k]) => k === here)}>{links.map(link)}</Menu>;
+          })}
+          <Menu label={me.name} className="last"><button type="button" onClick={() => { token.clear(); setMe(null); }}>Sign out</button></Menu>
         </nav>
       </header>
       {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : section === 'costing' && id ? <Costing id={id} /> : section === 'accounts' ? <Accounts co={co} /> : section === 'bible' ? <Bible /> : <Jobs co={co} selected={id ?? null} me={me} />}

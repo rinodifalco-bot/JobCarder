@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, can, type Me } from '../api';
 import { ago, companyShort } from '../format';
+import { Combo, useLists } from '../components/Pick';
 import { usePoll } from '../usePoll';
 
 interface User {
@@ -25,6 +26,7 @@ export function Team({ me }: { me: Me }) {
   const [pinFor, setPinFor] = useState<User | null>(null);
   const [pin, setPin] = useState('');
   const manage = can('users.manage');
+  const L = useLists();
   const [rates, setRates] = useState<{ id: string; name: string; rate: number; active: boolean }[]>([]);
   useEffect(() => { api<PermInfo>('GET', '/api/permissions').then(setInfo); api('GET', '/api/labour-rates').then(setRates); }, []);
 
@@ -55,6 +57,7 @@ export function Team({ me }: { me: Me }) {
     } catch (x) { setMsg((x as Error).message); }
   };
 
+  const officePresets = info?.presets.filter((p) => p.role === 'office') ?? [];
   const toggle = (p: string, on: boolean) => f && setF({ ...f, permissions: on ? [...f.permissions, p] : f.permissions.filter((x) => x !== p) });
 
   return (
@@ -106,7 +109,7 @@ export function Team({ me }: { me: Me }) {
             <div><label htmlFor="ur">Role</label><select id="ur" value={f.role} disabled={f.id === me.id} onChange={(e) => setF({ ...f, role: e.target.value as Form['role'] })}>
               <option value="tech">Technician (phone app only)</option><option value="office">Office (choose what they can do)</option>
               {me.role === 'admin' && <option value="admin">Administrator (everything)</option>}</select></div>
-            <div><label htmlFor="ut">Job title</label><input id="ut" placeholder="e.g. Capturer, Accounts" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></div>
+            <Combo id="ut" label="Job title" placeholder="e.g. Capturer, Accounts" value={f.title} onChange={(v) => setF({ ...f, title: v })} options={L.job_title ?? []} />
             <div><label htmlFor="upw">{f.id ? 'New password (leave empty to keep)' : 'Starting password'}</label>
               <input id="upw" type="text" minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required={!f.id} /></div>
             <div><label htmlFor="ugr">Labour grade (for costing)</label><select id="ugr" value={f.labourRateId} onChange={(e) => setF({ ...f, labourRateId: e.target.value })}>
@@ -119,10 +122,11 @@ export function Team({ me }: { me: Me }) {
           {f.role === 'office' && info && (
             <fieldset className="perms">
               <legend>What {f.name || 'this person'} can do</legend>
-              <div className="presets"><span className="small mute">Start from:</span>
-                {info.presets.filter((p) => p.role === 'office').map((p) => (
-                  <button type="button" key={p.name} className="sm" onClick={() => setF({ ...f, permissions: p.permissions, title: f.title || (p.name === 'Office manager' || p.name === 'View only' ? '' : p.name) })}>{p.name}</button>
-                ))}
+              <div className="presets"><label htmlFor="upre">Start from</label>
+                <select id="upre" value={officePresets.find((p) => p.permissions.length === f.permissions.length && p.permissions.every((x) => f.permissions.includes(x)))?.name ?? ''}
+                  onChange={(e) => { const p = officePresets.find((x) => x.name === e.target.value); if (p) setF({ ...f, permissions: p.permissions, title: f.title || (p.name === 'Office manager' || p.name === 'View only' ? '' : p.name) }); }}>
+                  <option value="" disabled>Own choice of ticks</option>{officePresets.map((p) => <option key={p.name}>{p.name}</option>)}
+                </select>
               </div>
               {Object.entries(info.permissions).map(([k, label]) => (
                 <label key={k} className="check"><input type="checkbox" checked={f.permissions.includes(k)} onChange={(e) => toggle(k, e.target.checked)} /> {label}</label>

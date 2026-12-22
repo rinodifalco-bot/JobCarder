@@ -98,15 +98,20 @@ interface ListItem { id: string; list: string; value: string; active: boolean }
 function Lists() {
   const { data, refresh } = usePoll(() => api<{ lists: Record<string, string>; items: ListItem[] }>('GET', '/api/lists/manage'), [], 60000);
   const [adding, setAdding] = useState<Record<string, string>>({});
+  const [which, setWhich] = useState('');
   const [err, setErr] = useState('');
   const done = () => { refresh(); lists(true); };
   return (
     <section style={{ marginTop: 16 }}>
       <h2>Dropdown lists</h2>
       <p className="mute small">The choices offered in the forms. People can still type something that isn't in the list.</p>
+      <div className="show"><label htmlFor="whichlist">List to change</label>
+        <select id="whichlist" value={which} onChange={(e) => { setWhich(e.target.value); setErr(''); }}>
+          <option value="">Choose a list…</option>{Object.entries(data?.lists ?? {}).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+        </select></div>
       {err && <p className="err">{err}</p>}
       <div className="split even">
-        {Object.entries(data?.lists ?? {}).map(([key, title]) => {
+        {Object.entries(data?.lists ?? {}).filter(([k]) => k === which).map(([key, title]) => {
           const items = (data?.items ?? []).filter((i) => i.list === key);
           return (
             <div className="panel" key={key}>

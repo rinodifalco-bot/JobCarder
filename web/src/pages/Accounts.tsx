@@ -32,9 +32,8 @@ export function Accounts({ co }: { co: CompanyFilter }) {
     <main className="pad accounts">
       <h1>Accounts</h1>
       <p className="mute small">Finished jobs are costed in the office (parts, labour, other charges), then sent here. Accounts capture the invoice in Omnibooks and mark it done with the invoice number.</p>
-      <div className="actions" role="group" aria-label="Show">
-        {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'pri' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
+      <div className="show"><label htmlFor="accshow">Show</label>
+        <select id="accshow" value={tab} onChange={(e) => setTab(e.target.value)}>{TABS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
       <div className="scroll"><table>
         <thead><tr><th>Job</th><th>Customer</th><th>{tab === 'uncosted' ? 'Finished' : tab === 'invoiced' ? 'Captured' : tab === 'sent' ? 'Sent' : 'Costed'}</th>
           {tab !== 'uncosted' && <th className="num">Total incl. VAT</th>}<th>{tab === 'invoiced' ? 'Invoice' : 'Note'}</th></tr></thead>

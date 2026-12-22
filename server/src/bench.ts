@@ -5,6 +5,7 @@ import { addAuditRules, writeAudit } from './audit.js';
 import { addEvent, addOfficeNote, addOfficeParts, HttpError, lockCard, type Actor } from './jobs.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import type { Guards } from './perms.js';
+import { activeLists } from './lists.js';
 import { changeWorkshopStatus } from './workshop.js';
 
 /**
@@ -302,12 +303,18 @@ export async function registerBench(app: FastifyInstance, db: Db, { anyone, can 
     return { ok: true };
   });
 
+  /** Common causes and fixes for the bench's dropdowns. */
+  app.get('/api/bench/lists', { preHandler: benchUser }, async () => {
+    const { finding, fix } = await activeLists(db);
+    return { finding, fix };
+  });
+
   /** Parts catalogue search for the bench (technicians can't use the office parts page). */
   app.get('/api/bench/parts', { preHandler: benchUser }, async (req) => {
     const { q = '' } = req.query as { q?: string };
     return (
       await db.query(
-        `SELECT id, name, code, unit FROM parts WHERE active AND ($1 = '' OR lower(name || ' ' || COALESCE(code, '')) LIKE '%' || lower($1) || '%') ORDER BY name LIMIT 30`,
+        `SELECT id, name, code, unit FROM parts WHERE active AND ($1 = '' OR lower(name || ' ' || COALESCE(code, '')) LIKE '%' || lower($1) || '%') ORDER BY name LIMIT 200`,
         [q.trim()],
       )
     ).rows;
