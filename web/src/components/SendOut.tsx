@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type Me } from '../api';
-import { localToIso } from '../format';
+import { localToIso, today } from '../format';
 import type { Supplier } from '../pages/Suppliers';
 import { AddressFields, blankPlace, placeOf } from './AddressFields';
 import { PersonOptions, type Person } from './DeliveryList';
@@ -18,7 +18,7 @@ export function SendOut({ c, type, me, people, onDone, onClose }: { c: Item; typ
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [s, setS] = useState({ name: c.repair_vendor ?? '', contactName: '', phone: '', place: blankPlace });
   const [f, setF] = useState({
-    assignedTo: '', requestedBy: me.id, due: '', vendorRef: c.vendor_ref ?? '', note: '', accessories: c.item_accessories ?? '', condition: c.item_condition ?? '',
+    assignedTo: '', requestedBy: me.id, due: '', dueBack: '', followUp: '', vendorRef: c.vendor_ref ?? '', note: '', accessories: c.item_accessories ?? '', condition: c.item_condition ?? '',
     description: deliver ? [c.description, c.fault_found && `Found so far: ${c.fault_found}`].filter(Boolean).join('\n') : 'Collect the repaired item. Check that everything that went along comes back.',
   });
   const [err, setErr] = useState('');
@@ -42,7 +42,7 @@ export function SendOut({ c, type, me, people, onDone, onClose }: { c: Item; typ
       e.preventDefault(); setErr(''); setBusy(true);
       try {
         const r = await api<{ id: string }>('POST', `/api/cards/${c.id}/deliveries`, {
-          type, supplier: s, assignedTo: f.assignedTo || null, requestedBy: f.requestedBy || null, dueAt: localToIso(f.due), description: f.description,
+          type, supplier: s, assignedTo: f.assignedTo || null, requestedBy: f.requestedBy || null, dueAt: localToIso(f.due), ...(deliver ? { dueBack: f.dueBack || null, followUp: f.followUp || null } : {}), description: f.description,
           accessories: f.accessories, condition: f.condition, vendorRef: f.vendorRef, note: f.note,
         });
         onDone(r.id, person);
@@ -63,6 +63,8 @@ export function SendOut({ c, type, me, people, onDone, onClose }: { c: Item; typ
           <select id="wdr" value={f.requestedBy} onChange={set('requestedBy')}>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
         <div><label htmlFor="wdd">{deliver ? 'Deliver by' : 'Collect by'}</label><input id="wdd" type="datetime-local" value={f.due} onChange={set('due')} /></div>
         <div><label htmlFor="wr">Supplier's reference / RMA</label><input id="wr" value={f.vendorRef} onChange={set('vendorRef')} /></div>
+        {deliver && <div><label htmlFor="web">Expected back from the supplier</label><input id="web" type="date" min={today()} value={f.dueBack} onChange={set('dueBack')} /></div>}
+        {deliver && <div><label htmlFor="wfu">Ask for an update on (empty = in 3 working days)</label><input id="wfu" type="date" min={today()} value={f.followUp} onChange={set('followUp')} /></div>}
       </div>
       <label htmlFor="wdi">{deliver ? 'Fault, and what the supplier must do' : 'Instructions'}</label>
       <textarea id="wdi" rows={3} value={f.description} onChange={set('description')} required />

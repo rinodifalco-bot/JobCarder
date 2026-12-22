@@ -69,6 +69,19 @@ mode with the job open, add a note and a photo, and switch it back.
 - **Without a phone:** leave it on paper and use "Paper note is signed" when the signed copy comes back.
 - Cancelling a delivery that has not left puts the item back to its previous workshop status.
 
+## Keeping customers and suppliers up to date
+
+- **Customer:** a workshop job shows a ready-written message when the item is booked in, sent to a supplier, back, or ready.
+  Check it, press **WhatsApp** or **Email**, and press send there. **I phoned them** records a call. The message never names
+  the supplier. The history shows that a message was opened, not that it was delivered.
+- **Supplier:** when sending an item out, fill in when it should be back and when to ask again (3 working days if left
+  alone). **Record what the supplier said** keeps their answer, the new date and a note.
+- **Chase today** (Jobs menu) lists suppliers to ask and customers to update. After asking, an item comes back on the list the
+  next working day until an answer is recorded.
+- A workshop job turns amber when the supplier is late or must be asked, when the item is ready but the customer has not been
+  told, and when the customer has not heard from you for 3 working days (change it per company in Settings). Working days are
+  Monday to Friday, without South African public holidays.
+
 ## Workshop bench (no phone needed)
 
 A shared PC or tablet in the workshop where staff work on booked-in items without a phone.

@@ -113,7 +113,7 @@ export function CardDetail({ id, onChanged, me }: { id: string; onChanged: () =>
           {c.assigned_to && <span className="mute small block"><span className={`dot ${online ? 'on' : 'off'}`} /> Phone {online ? 'online' : `last seen ${ago(c.tech_last_seen)}`}</span>}
         </dd>
         <dt>Site</dt><dd>{c.site_address || '–'}</dd>
-        <dt>Contact</dt><dd>{[c.contact_name, c.contact_phone].filter(Boolean).join(' · ') || '–'}</dd>
+        <dt>Contact</dt><dd>{[c.contact_name, c.contact_phone, c.kind === 'workshop' && c.customer_email].filter(Boolean).join(' · ') || '–'}</dd>
         <dt>Due</dt><dd>{dayhm(c.due_at)}{c.priority !== 'normal' && <> · <b>{c.priority}</b></>}</dd>
         <dt>Job</dt><dd className="pre">{c.description}</dd>
         {c.kind !== 'workshop' && (c.under_warranty !== null || c.warranty_notes) && <><dt>Warranty</dt><dd>{warrantyText(c.under_warranty)}{c.warranty_notes && ` · ${c.warranty_notes}`}</dd></>}

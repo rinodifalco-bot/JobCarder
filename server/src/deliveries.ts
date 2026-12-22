@@ -51,6 +51,9 @@ const DeliveryBody = z.object({
   /** Scratches, cracks and anything else wrong with it before it left. */
   condition: opt(1000),
   vendorRef: opt(100),
+  /** When the supplier should be done, and when to ask how it is going. */
+  dueBack: z.string().date().nullish(),
+  followUp: z.string().date().nullish(),
   note: opt(2000),
 });
 
@@ -82,11 +85,13 @@ async function createDelivery(q: Q, actor: Actor, jobId: string, b: z.infer<type
   const supplier = await saveSupplier(q, b.supplier);
   const before = job.workshop_status === 'sent_out' ? null : job.workshop_status;
   if (before) {
-    await changeWorkshopStatus(q, actor, jobId, { status: 'sent_out', vendor: supplier.name, ...(b.vendorRef ? { vendorRef: b.vendorRef } : {}), ...(b.note ? { note: b.note } : {}) });
+    await changeWorkshopStatus(q, actor, jobId, { status: 'sent_out', vendor: supplier.name, dueBack: b.dueBack, followUp: b.followUp, ...(b.vendorRef ? { vendorRef: b.vendorRef } : {}), ...(b.note ? { note: b.note } : {}) });
   } else if (b.vendorRef || b.type === 'deliver') {
     await q.query('UPDATE job_cards SET vendor_ref = COALESCE($2, vendor_ref), repair_vendor = $3 WHERE id = $1', [jobId, b.vendorRef, b.type === 'deliver' ? supplier.name : job.repair_vendor]);
   }
-  if (b.type === 'deliver') await q.query('UPDATE job_cards SET supplier_id = $2 WHERE id = $1', [jobId, supplier.id]);
+  if (b.type === 'deliver') {
+    await q.query('UPDATE job_cards SET supplier_id = $2, vendor_due = COALESCE($3, vendor_due), vendor_followup = COALESCE($4, vendor_followup) WHERE id = $1', [jobId, supplier.id, b.dueBack ?? null, b.followUp ?? null]);
+  }
 
   const no = `${job.job_no}-${b.type === 'deliver' ? 'D' : 'C'}${others.length + 1}`;
   const id = (

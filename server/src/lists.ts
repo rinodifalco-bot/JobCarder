@@ -22,6 +22,7 @@ export const LISTS = {
   part_category: 'Part categories',
   part_unit: 'Part units',
   job_title: 'Job titles (team)',
+  supplier_status: 'What a supplier says about a repair',
   contact_role: 'Customer contact roles',
 } as const;
 type ListName = keyof typeof LISTS;
