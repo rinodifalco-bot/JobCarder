@@ -6,7 +6,9 @@ import { usePoll } from '../usePoll';
 import { CardForm } from './CardForm';
 import { accLabel } from './Costing';
 import { Hit, type BibleHit } from './Bible';
+import { PhotoButtons } from '../components/PhotoButtons';
 import { PartPicker } from '../components/PartPicker';
+import type { Person } from '../components/DeliveryList';
 import { WorkshopPanel, type WorkshopFields } from '../components/WorkshopPanel';
 
 interface Detail extends WorkshopFields {
@@ -20,12 +22,11 @@ interface Detail extends WorkshopFields {
   notes: { id: string; body: string; written_at: string; author: string | null; internal: boolean }[];
   attachments: { id: string; kind: string; tag: string | null; taken_at: string }[];
 }
-interface Tech { id: string; name: string; role: string; active: boolean; companies: string[] | null }
 
 const COMPANY: Record<string, string> = { lanlink: 'LAN Link Networking', goconnect: 'Go Connect Communications' };
 const TAG_ORDER = ['Booked in', 'Before', 'During', 'After', 'Damage found'];
 
-function Photo({ id, label }: { id: string; label: string }) {
+export function Photo({ id, label }: { id: string; label: string }) {
   const [src, setSrc] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   useEffect(() => {
@@ -47,9 +48,10 @@ function Photo({ id, label }: { id: string; label: string }) {
   );
 }
 
-export function CardDetail({ id, onChanged }: { id: string; onChanged: () => void; me: Me }) {
+export function CardDetail({ id, onChanged, me }: { id: string; onChanged: () => void; me: Me }) {
   const { data: c, error, refresh } = usePoll(() => api<Detail>('GET', `/api/cards/${id}`), [id]);
-  const [techs, setTechs] = useState<Tech[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const techs = people.filter((x) => x.role === 'tech');
   const [msg, setMsg] = useState('');
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState('');
@@ -63,7 +65,7 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
   const [fixEdit, setFixEdit] = useState<{ found: string; fix: string } | null>(null);
   const [similar, setSimilar] = useState<BibleHit[]>([]);
   useEffect(() => { setSimilar([]); api<BibleHit[]>('GET', `/api/cards/${id}/similar`).then(setSimilar, () => {}); }, [id]);
-  useEffect(() => { api<Tech[]>('GET', '/api/users').then((u) => setTechs(u.filter((x) => x.role === 'tech' && x.active))); }, []);
+  useEffect(() => { api<Person[]>('GET', '/api/users').then((u) => setPeople(u.filter((x) => x.active))); }, []);
 
   if (error && !c) return <div className="panel"><p className="err">{error}</p></div>;
   if (!c) return <div className="panel"><p className="mute">Loading…</p></div>;
@@ -99,7 +101,7 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
       {notOnPhone && c.rag !== 'red' && <p className="alert amber">Sent. Waiting for {first}'s phone to confirm it has the card.</p>}
       {!notOnPhone && c.rag === 'red' && <p className="alert">{c.reason}</p>}
 
-      {c.kind === 'workshop' && <WorkshopPanel c={c} act={act} />}
+      {c.kind === 'workshop' && <WorkshopPanel c={c} act={act} people={people} me={me} />}
       <dl className="kv">
         <dt>Technician</dt>
         <dd>
@@ -200,9 +202,7 @@ export function CardDetail({ id, onChanged }: { id: string; onChanged: () => voi
           <select aria-label="Photo type" value={photoTag || (c.kind === 'workshop' ? 'Booked in' : 'Before')} onChange={(e) => setPhotoTag(e.target.value)} style={{ width: 'auto' }}>
             {TAG_ORDER.map((t) => <option key={t}>{t}</option>)}
           </select>
-          <label className="btn" htmlFor="addph">Add photos</label>
-          <input id="addph" type="file" accept="image/*" capture="environment" multiple hidden onChange={async (e) => {
-            const files = Array.from(e.target.files ?? []); e.target.value = '';
+          <PhotoButtons disabled={!!uploading} onFiles={async (files) => {
             const tag = photoTag || (c.kind === 'workshop' ? 'Booked in' : 'Before');
             let bad = 0;
             for (let i = 0; i < files.length; i++) { setUploading(`Uploading ${i + 1} of ${files.length}…`); await uploadPhoto(c.id, files[i], tag).catch(() => { bad++; }); }

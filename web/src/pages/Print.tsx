@@ -15,7 +15,7 @@ interface Card {
   attachments: { id: string; kind: string; tag: string | null; taken_at: string }[];
 }
 
-function Img({ id, alt, className }: { id: string; alt: string; className?: string }) {
+export function Img({ id, alt, className }: { id: string; alt: string; className?: string }) {
   const [src, setSrc] = useState<string>();
   useEffect(() => { imageUrl(id).then(setSrc, () => {}); }, [id]);
   return src ? <img src={src} alt={alt} className={className} /> : null;

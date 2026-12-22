@@ -6,7 +6,7 @@ import fastifyStatic from '@fastify/static';
 import { z, ZodError } from 'zod';
 import type { Config } from './config.js';
 import { tx, type Db } from './db.js';
-import { addEvent, cancelCard, createCard, HttpError, lockCard, markDoneInOffice, notify, ragFor, sendCard, updateCard, type Actor } from './jobs.js';
+import { addEvent, cancelCard, createCard, HttpError, lockCard, markDoneInOffice, notify, onPhone, ragFor, sendCard, updateCard, type Actor } from './jobs.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { handleSync, saveAttachment } from './sync.js';
 import { registerOffice } from './office.js';
@@ -17,6 +17,7 @@ import { registerLists } from './lists.js';
 import { registerCosting } from './costing.js';
 import { registerBible } from './bible.js';
 import { registerBench } from './bench.js';
+import { cancelOpenDeliveries, ITEM_PHOTOS, registerDeliveries } from './deliveries.js';
 import { registerAudit, writeAudit } from './audit.js';
 import { ALL_PERMISSIONS, effective, PERMISSIONS, PRESETS, type Guards, type Permission } from './perms.js';
 
@@ -27,7 +28,7 @@ declare module '@fastify/jwt' {
   }
 }
 
-const Role = z.enum(['admin', 'office', 'tech']);
+const Role = z.enum(['admin', 'office', 'tech', 'driver']);
 const Perms = z.array(z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]])).nullable();
 
 declare module 'fastify' {
@@ -95,6 +96,7 @@ export async function buildApp(db: Db, cfg: Config) {
   };
   const office = auth('admin', 'office');
   const anyone = auth();
+  const crew = auth('admin', 'office', 'tech');
   const can = (perm: Permission) => async (req: FastifyRequest, reply: FastifyReply) => {
     await office(req, reply);
     if (reply.sent) return;
@@ -105,17 +107,18 @@ export async function buildApp(db: Db, cfg: Config) {
     if (reply.sent) return;
     if (!perms.some((p) => req.perms?.includes(p))) return reply.status(403).send({ error: 'You don\'t have permission for this' });
   };
-  const guards: Guards = { anyone, office, can, canAny };
+  const guards: Guards = { anyone, crew, office, can, canAny };
 
   registerAudit(app, db);
 
-  // Changes to a deleted card are refused (restore it first).
+  // Changes to a deleted card are refused (restore it first). Deliveries have their own routes.
   app.addHook('preHandler', async (req, reply) => {
     const url = req.routeOptions?.url ?? '';
-    if (req.method === 'GET' || !url.startsWith('/api/cards/:id') || url === '/api/cards/:id/restore' || (url === '/api/cards/:id' && req.method === 'DELETE')) return;
+    if (req.method === 'GET' || !url.startsWith('/api/cards/:id') || url === '/api/cards/:id/restore') return;
     const id = (req.params as { id?: string }).id;
-    const r = await db.query('SELECT deleted_at FROM job_cards WHERE id::text = $1', [id]);
-    if (r.rows[0]?.deleted_at) return reply.status(400).send({ error: 'This job card was deleted. Restore it first.' });
+    const r = await db.query('SELECT deleted_at, kind FROM job_cards WHERE id::text = $1', [id]);
+    if (r.rows[0]?.kind === 'delivery') return reply.status(400).send({ error: 'This is a delivery. Change it from the workshop job it belongs to.' });
+    if (r.rows[0]?.deleted_at && req.method !== 'DELETE') return reply.status(400).send({ error: 'This job card was deleted. Restore it first.' });
   });
 
   // ---------- health and auth ----------
@@ -137,7 +140,7 @@ export async function buildApp(db: Db, cfg: Config) {
     const actor: Actor = { id: u.id, name: u.name, role: u.role };
     await writeAudit(db, { userId: u.id, userName: u.name, action: 'login', entity: 'user', entityId: u.id, label: u.email, summary: 'Signed in', ip: req.ip, status: 200 });
     // Phones may be offline for days, so technician sessions last longer.
-    const token = app.jwt.sign(actor, { expiresIn: u.role === 'tech' ? '60d' : '12h' });
+    const token = app.jwt.sign(actor, { expiresIn: onPhone(u.role) ? '60d' : '12h' });
     return { token, user: actor };
   });
 
@@ -267,7 +270,7 @@ export async function buildApp(db: Db, cfg: Config) {
        WHERE c.deleted_at IS NULL AND ($1::text IS NULL OR c.company_id = $1)
          AND (CASE WHEN $2 = 'open' THEN c.status NOT IN ('signed', 'cancelled')
                    WHEN $2 = 'all' THEN true ELSE c.status = $2 END)
-         AND ($4::text IS NULL OR c.kind = $4)
+         AND c.kind <> 'delivery' AND ($4::text IS NULL OR c.kind = $4)
          AND ($3 = '' OR lower(c.job_no || ' ' || c.customer_name || ' ' || c.description || ' ' || COALESCE(u.name, '')) LIKE '%' || lower($3) || '%')
        ORDER BY c.due_at NULLS LAST LIMIT 500`,
       [companyId ?? null, status, q, kind ?? null],
@@ -328,7 +331,10 @@ export async function buildApp(db: Db, cfg: Config) {
   app.post('/api/cards/:id/cancel', { preHandler: can('cards.cancel') }, async (req) => {
     const { id } = req.params as { id: string };
     const { reason = '' } = z.object({ reason: z.string().max(500).optional() }).parse(req.body ?? {});
-    await tx(db, (q) => cancelCard(q, req.user, id, reason));
+    await tx(db, async (q) => {
+      await cancelCard(q, req.user, id, reason);
+      await cancelOpenDeliveries(q, req.user, id, 'the job was cancelled');
+    });
     if (reason) req.auditNote = { changes: { reason: { to: reason } } };
     return { ok: true };
   });
@@ -343,6 +349,7 @@ export async function buildApp(db: Db, cfg: Config) {
       await q.query('UPDATE job_cards SET deleted_at = now(), deleted_by = $2, version = version + 1, updated_at = now() WHERE id = $1', [id, req.user.id]);
       await addEvent(q, { jobId: id, kind: 'deleted', summary: `Deleted by ${req.user.name}${reason ? `: ${reason}` : ''}`, actorId: req.user.id });
       await notify(q, id, [card.assigned_to]);
+      await cancelOpenDeliveries(q, req.user, id, 'the job card was deleted');
     });
     if (reason) req.auditNote = { changes: { reason: { to: reason } } };
     return { ok: true };
@@ -373,7 +380,11 @@ export async function buildApp(db: Db, cfg: Config) {
     const a = (await db.query('SELECT a.*, c.assigned_to, c.kind AS card_kind FROM attachments a JOIN job_cards c ON c.id = a.job_id WHERE a.id = $1', [id])).rows[0];
     if (!a) return reply.status(404).send({ error: 'Not found' });
     // Technicians see their own jobs' photos, and workshop photos (they share the bench).
-    if (req.user.role === 'tech' && a.assigned_to !== req.user.id && a.card_kind !== 'workshop') return reply.status(403).send({ error: 'Not allowed' });
+    // Whoever delivers an item sees the photos of its condition.
+    const mine = async () =>
+      a.assigned_to === req.user.id || (req.user.role === 'tech' && a.card_kind === 'workshop')
+      || !!(await db.query(`SELECT 1 FROM attachments WHERE id = $1 AND ${ITEM_PHOTOS} AND job_id IN (SELECT parent_id FROM job_cards WHERE assigned_to = $2 AND kind = 'delivery')`, [id, req.user.id])).rowCount;
+    if (onPhone(req.user.role) && !(await mine())) return reply.status(403).send({ error: 'Not allowed' });
     reply.header('cache-control', 'private, max-age=31536000, immutable').type(a.mime);
     return reply.send(fs.createReadStream(path.join(cfg.dataDir, a.path)));
   });
@@ -384,20 +395,20 @@ export async function buildApp(db: Db, cfg: Config) {
     const cards = (
       await db.query(
         `SELECT c.id, c.job_no, c.company_id, c.customer_name, c.status, c.due_at, c.sent_at, c.assigned_to, u.name AS tech_name,
-                c.kind, c.workshop_status, c.ready_at, c.sent_out_at
+                c.kind, c.parent_id, c.workshop_status, c.ready_at, c.sent_out_at
          FROM job_cards c LEFT JOIN users u ON u.id = c.assigned_to
-         WHERE c.deleted_at IS NULL AND c.status NOT IN ('draft', 'signed', 'cancelled') AND ($1::text IS NULL OR c.company_id = $1)`,
+         WHERE c.deleted_at IS NULL AND (c.status NOT IN ('draft', 'signed', 'cancelled') OR (c.kind = 'delivery' AND c.status = 'draft')) AND ($1::text IS NULL OR c.company_id = $1)`,
         [companyId ?? null],
       )
     ).rows.map((c) => ({ ...c, ...ragFor(c) }));
     const techs = (
       await db.query(
         `SELECT u.id, u.name, (SELECT max(last_seen_at) FROM devices WHERE user_id = u.id) AS last_seen_at
-         FROM users u WHERE u.role = 'tech' AND u.active ORDER BY u.name`,
+         FROM users u WHERE u.role IN ('tech', 'driver') AND u.active ORDER BY u.name`,
       )
     ).rows;
     const signedToday = (
-      await db.query(`SELECT count(*)::int AS n FROM job_cards WHERE deleted_at IS NULL AND status = 'signed' AND signed_at >= date_trunc('day', now()) AND ($1::text IS NULL OR company_id = $1)`, [
+      await db.query(`SELECT count(*)::int AS n FROM job_cards WHERE deleted_at IS NULL AND kind <> 'delivery' AND status = 'signed' AND signed_at >= date_trunc('day', now()) AND ($1::text IS NULL OR company_id = $1)`, [
         companyId ?? null,
       ])
     ).rows[0].n;
@@ -412,6 +423,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerCosting(app, db, guards);
   await registerBible(app, db, guards);
   await registerBench(app, db, guards);
+  await registerDeliveries(app, db, guards);
 
   // ---------- technician sync ----------
   app.post('/api/sync', { preHandler: anyone }, async (req) => handleSync(db, req.user, req.body, req.headers['user-agent']));

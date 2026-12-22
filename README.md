@@ -18,7 +18,8 @@ time it really happened.
 
 ## People, permissions and the audit log
 
-- **Roles:** Administrator (everything), Office (a tick list of what they may change), Technician (phone app only).
+- **Roles:** Administrator (everything), Office (a tick list of what they may change), Technician (phone app only),
+  Driver (phone app, only deliveries and collections).
   Office people start from a preset (Office manager, Capturer, Accounts, View only) and can be adjusted tick by tick
   on the Team page. Changes apply straight away, without signing in again. Everyone in the office can still look at cards.
 - **Deleting job cards** hides them from every list and from the technician's phone. Nothing is destroyed: whoever may
@@ -53,6 +54,18 @@ sign on the phone.
 **Quick test:** put an Android phone on the same Wi-Fi as the server, open `http://<server-ip>:8080` in Chrome and sign
 in as a technician. Send that technician a job from the office and watch both screens. Then switch the phone to flight
 mode with the job open, add a note and a photo, and switch it back.
+
+## Suppliers, deliveries and collections
+
+- **Suppliers** (Contacts & parts > Suppliers) hold the address, telephone number and contact person. A new one typed
+  while sending an item out is saved there.
+- **Sending an item out** makes a delivery note to print (`LL-1042-D1`): supplier, who asked for it, driver, equipment,
+  fault, accessories, warranty, existing damage and condition photos, with lines to sign. The QR code is the job number.
+- **On the phone:** a delivery given to a driver or technician shows up between their jobs. They take photos, and the
+  receiver signs on the phone; name, signature, time and photos show on the workshop job. **Arrange collection** does the
+  same for fetching it (`LL-1042-C1`). The office still marks the item "Back from supplier" when it arrives.
+- **Without a phone:** leave it on paper and use "Paper note is signed" when the signed copy comes back.
+- Cancelling a delivery that has not left puts the item back to its previous workshop status.
 
 ## Workshop bench (no phone needed)
 

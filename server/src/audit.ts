@@ -129,6 +129,7 @@ function fromBody(body: unknown) {
 const ID_NAMES: Record<string, string> = {
   assigned_to: 'users', created_by: 'users', deleted_by: 'users', assignedTo: 'users',
   customer_id: 'customers', customerId: 'customers', site_id: 'customer_sites', siteId: 'customer_sites',
+  supplier_id: 'suppliers', requested_by: 'users', requestedBy: 'users',
 };
 async function nameIds(db: Db, changes: Record<string, { from?: unknown; to?: unknown }>) {
   for (const [k, v] of Object.entries(changes)) {
@@ -180,7 +181,7 @@ export function registerAudit(app: FastifyInstance, db: Db) {
     const user = (req as any).user as { id: string; name: string; role: string } | undefined;
     if (!user) return payload; // not signed in: nothing happened
     const rule = ruleFor(req);
-    if (rule?.action === 'card.photo' && user.role === 'tech') return payload;
+    if (rule?.action === 'card.photo' && (user.role === 'tech' || user.role === 'driver')) return payload;
     const status = reply.statusCode;
     try {
       const params = (req.params ?? {}) as Record<string, string>;

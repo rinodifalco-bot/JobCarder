@@ -19,6 +19,9 @@ technician's phone, and work the technician did never reached the office. JobCar
 6. **Moving a job doesn't throw work away.** If the office reassigns a card, it leaves the old phone and appears on the
    new one. Anything the first technician did offline before the move is still accepted.
 
+Deliveries and collections are cards too (`kind = 'delivery'`, linked to the workshop job by `parent_id`), so every rule
+above holds for them. What happens to one is also written in the workshop job's history.
+
 ## The protocol
 
 A phone makes one request, `POST /api/sync`, every 30 seconds while the app is open, and immediately after the
@@ -58,8 +61,9 @@ delivered; a Wi-Fi hotspot's sign-in page doesn't.
 
 - `server/src/sync.ts`: op validation, `applyOp`, receipts, pull, attachments
 - `server/src/jobs.ts`: card creation, sending, editing, reassigning, traffic-light rules
+- `server/src/deliveries.ts`: suppliers, making and assigning deliveries, what they write on the workshop job
 - `server/migrations/001_init.sql`: tables, with comments on what each is for
-- `web/src/phone/store.ts`: what the phone keeps (IndexedDB, one database per technician)
+- `web/src/phone/store.ts`: what the phone keeps (IndexedDB, one database per person)
 - `web/src/phone/engine.ts`: the phone's queue and sync loop
 - `server/test/phone-app.test.ts`: the real phone engine against the real server, with failing connections
 - `server/test/sync.test.ts`: the rules above, tested with a simulated phone

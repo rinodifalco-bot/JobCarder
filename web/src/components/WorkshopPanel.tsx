@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { api, can } from '../api';
+import { api, can, type Me } from '../api';
 import { dayhm } from '../format';
+import { usePoll } from '../usePoll';
 import { WS_LABEL } from '../pages/Workshop';
+import { DeliveryList, type Delivery, type Person } from './DeliveryList';
+import { SendOut } from './SendOut';
 import { Combo, TextPick, useLists, warrantyText } from './Pick';
 
 export interface WorkshopFields {
@@ -24,18 +27,17 @@ const NEXT: Record<string, string[]> = {
   collected: [],
 };
 
-export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string; contact_name: string | null; customer_name: string }; act: (fn: () => Promise<unknown>, done: string) => void }) {
+export function WorkshopPanel({ c, act, people, me }: { people: Person[]; me: Me; c: WorkshopFields & { id: string; company_id: string; description: string; contact_name: string | null; customer_name: string }; act: (fn: () => Promise<unknown>, done: string) => void }) {
   const [form, setForm] = useState<string | null>(null);
-  const [vendor, setVendor] = useState(c.repair_vendor ?? '');
-  const [ref, setRef] = useState('');
+  const { data: deliveries, refresh } = usePoll(() => api<Delivery[]>('GET', `/api/deliveries?jobId=${c.id}`), [c.id]);
   const [who, setWho] = useState('');
-  const [note, setNote] = useState('');
   const L = useLists();
   const [found, setFound] = useState(c.fault_found ?? '');
   const [fix, setFix] = useState(c.resolution ?? '');
   const send = (status: string, extra: Record<string, string> = {}) =>
-    act(() => api('POST', `/api/cards/${c.id}/workshop`, { status, ...(note.trim() ? { note: note.trim() } : {}), ...extra }).then(() => { setForm(null); setNote(''); }), `Now: ${WS_LABEL[status]}.`);
+    act(() => api('POST', `/api/cards/${c.id}/workshop`, { status, ...extra }).then(() => setForm(null)), `Now: ${WS_LABEL[status]}.`);
   const st = c.workshop_status ?? 'booked_in';
+  const none = (type: Delivery['delivery_type']) => !!deliveries && !deliveries.some((d) => d.delivery_type === type && !['signed', 'cancelled'].includes(d.status));
   return (
     <div className="ws">
       <p className="wsstatus"><b>{WS_LABEL[st]}</b>{st === 'sent_out' && c.repair_vendor ? ` at ${c.repair_vendor}${c.vendor_ref ? ` (ref ${c.vendor_ref})` : ''}` : ''}
@@ -53,19 +55,20 @@ export function WorkshopPanel({ c, act }: { c: WorkshopFields & { id: string; co
           <button key={s} className={s === 'ready' || s === 'collected' ? 'pri' : ''}
             onClick={() => (s === 'sent_out' || s === 'collected' || s === 'ready' ? setForm(s) : send(s))}>{WS_LABEL[s]}</button>
         ))}
+        {can('workshop.manage') && st === 'sent_out' && none('collect') && <button className="pri" onClick={() => setForm('collect')}>Arrange collection</button>}
+        {/* Sent out before delivery notes existed */}
+        {can('workshop.manage') && st === 'sent_out' && deliveries?.every((d) => d.status === 'cancelled') && <button onClick={() => setForm('sent_out')}>Make a delivery note</button>}
         <a className="btn" href={`#/label/${c.id}`}>Print label{c.labels_printed ? ` (printed ${c.labels_printed}×)` : ''}</a>
       </div>
-      {form === 'sent_out' && (
-        <form className="sub" onSubmit={(e) => { e.preventDefault(); send('sent_out', { vendor, ...(ref ? { vendorRef: ref } : {}) }); }}>
-          <h4>Send out for repair</h4>
-          <div className="grid2">
-            <Combo id="wv" label="Repair shop" value={vendor} onChange={setVendor} options={L.repair_vendor ?? []} required />
-            <div><label htmlFor="wr">Their reference / RMA</label><input id="wr" value={ref} onChange={(e) => setRef(e.target.value)} /></div>
-          </div>
-          <label htmlFor="wn">Note (internal)</label><input id="wn" value={note} onChange={(e) => setNote(e.target.value)} />
-          <div className="actions"><button className="pri sm">Mark as sent out</button><button type="button" className="sm" onClick={() => setForm(null)}>Cancel</button></div>
-        </form>
+      {(form === 'sent_out' || form === 'collect') && (
+        <SendOut key={form} c={c} type={form === 'collect' ? 'collect' : 'deliver'} me={me} people={people} onClose={() => setForm(null)}
+          onDone={(id, person) => {
+            if (form === 'sent_out') { location.hash = `#/delivery/${id}`; return; }
+            setForm(null); refresh();
+            act(async () => {}, person ? `Collection sent to ${person}'s phone.` : 'Collection made. Print the note for whoever collects it.');
+          }} />
       )}
+      {!!deliveries?.length && <><h4>Deliveries and collections</h4><DeliveryList list={deliveries} people={people} onChanged={() => { refresh(); act(async () => {}, ''); }} /></>}
       {form === 'ready' && (
         <form className="sub" onSubmit={(e) => { e.preventDefault(); send('ready', { ...(found.trim() ? { faultFound: found.trim() } : {}), ...(fix.trim() ? { resolution: fix.trim() } : {}) }); }}>
           <h4>Ready for collection</h4>

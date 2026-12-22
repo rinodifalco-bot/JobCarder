@@ -11,10 +11,14 @@ export function forward(current: Status, target: Status): Status {
 }
 export const rank = (s: Status) => RANK[s];
 
+export type Role = 'admin' | 'office' | 'tech' | 'driver';
+/** People who work from the phone app and only see what is assigned to them. */
+export const onPhone = (role: Role) => role === 'tech' || role === 'driver';
+
 export interface Actor {
   id: string;
   name: string;
-  role: 'admin' | 'office' | 'tech';
+  role: Role;
 }
 
 export class HttpError extends Error {
@@ -52,13 +56,14 @@ async function userName(q: Q, id: string | null): Promise<string> {
   return r.rows[0]?.name ?? 'unknown user';
 }
 
-async function assertTech(q: Q, userId: string, companyId: string) {
+/** Jobs go to technicians. Deliveries may also go to a driver. */
+async function assertTech(q: Q, userId: string, companyId: string, kind?: string) {
   const r = await q.query(
     `SELECT 1 FROM users u JOIN user_companies uc ON uc.user_id = u.id
-     WHERE u.id = $1 AND u.active AND u.role = 'tech' AND uc.company_id = $2`,
-    [userId, companyId],
+     WHERE u.id = $1 AND u.active AND u.role = ANY($3) AND uc.company_id = $2`,
+    [userId, companyId, kind === 'delivery' ? ['tech', 'driver'] : ['tech']],
   );
-  if (!r.rowCount) throw new HttpError(400, 'That technician does not work for this company or is inactive');
+  if (!r.rowCount) throw new HttpError(400, kind === 'delivery' ? 'That person does not work for this company, is inactive, or is not a driver or technician' : 'That technician does not work for this company or is inactive');
 }
 
 export interface CardInput {
@@ -171,7 +176,7 @@ export async function updateCard(q: Q, actor: Actor, id: string, patch: Record<s
   let reassigned: { from: string | null; to: string | null } | null = null;
   if ('assignedTo' in patch && (patch.assignedTo ?? null) !== card.assigned_to) {
     const to = (patch.assignedTo as string | null) ?? null;
-    if (to) await assertTech(q, to, card.company_id);
+    if (to) await assertTech(q, to, card.company_id, card.kind);
     reassigned = { from: card.assigned_to, to };
     vals.push(to);
     sets.push(`assigned_to = $${vals.length}`);
@@ -233,14 +238,15 @@ export function ragFor(
       const d = c.ready_at ? days(c.ready_at) : 0;
       return d >= 7 ? { rag: 'red', reason: `Ready for collection for ${d} days` } : { rag: 'amber', reason: 'Ready, waiting for the customer to collect' };
     }
-    if (c.workshop_status === 'sent_out' && c.sent_out_at && days(c.sent_out_at) >= 14) return { rag: 'amber', reason: `At the repair shop for ${days(c.sent_out_at)} days` };
+    if (c.workshop_status === 'sent_out' && c.sent_out_at && days(c.sent_out_at) >= 14) return { rag: 'amber', reason: `At the supplier for ${days(c.sent_out_at)} days` };
     return { rag: 'green', reason: 'In the workshop' };
   }
+  if (c.kind === 'delivery' && c.status === 'draft') return { rag: 'amber', reason: 'On paper, waiting for the signed copy' };
   if (c.status === 'draft') return { rag: 'grey', reason: 'Draft, not sent' };
   if (c.status === 'cancelled') return { rag: 'grey', reason: 'Cancelled' };
   if (c.status === 'signed') return { rag: 'green', reason: 'Signed off' };
   if (c.status === 'sent' && c.sent_at && now.getTime() - c.sent_at.getTime() > NOT_PICKED_UP_MINUTES * 60000) {
-    return { rag: 'red', reason: `Not on the technician's phone after ${min(now.getTime() - c.sent_at.getTime())} min` };
+    return { rag: 'red', reason: `Not on the ${c.kind === 'delivery' ? 'driver' : 'technician'}'s phone after ${min(now.getTime() - c.sent_at.getTime())} min` };
   }
   if (c.due_at && c.due_at < now && rank(c.status) < rank('done')) {
     return { rag: 'red', reason: `Overdue by ${min(now.getTime() - c.due_at.getTime())} min` };
@@ -263,7 +269,17 @@ export async function cardForPhone(q: Q, id: string) {
     q.query('SELECT id, kind, tag, taken_at FROM attachments WHERE job_id = $1 ORDER BY taken_at', [id]),
     q.query('SELECT name, brand_color FROM companies WHERE id = $1', [c.company_id]),
   ]);
+  const d = c.kind === 'delivery' && (
+    await q.query(
+      `SELECT j.job_no AS "parentNo", r.name AS "requestedBy", r.phone AS "requestedByPhone",
+         (SELECT COALESCE(json_agg(json_build_object('id', a.id, 'tag', a.tag, 'taken_at', a.taken_at) ORDER BY a.taken_at), '[]')
+            FROM attachments a WHERE a.job_id = j.id AND a.kind = 'photo' AND a.tag IN ('Booked in', 'Damage found')) AS "itemPhotos"
+       FROM job_cards j LEFT JOIN users r ON r.id = $2 WHERE j.id = $1`,
+      [c.parent_id, c.requested_by],
+    )
+  ).rows[0];
   return {
+    delivery: d ? { ...d, type: c.delivery_type, make: c.item_make, model: c.item_model, accessories: c.item_accessories, condition: c.item_condition, vendorRef: c.vendor_ref } : null,
     id: c.id, version: c.version, jobNo: c.job_no, companyId: c.company_id, companyName: co.rows[0]?.name, brandColor: co.rows[0]?.brand_color,
     kind: c.kind, status: c.status, customerName: c.customer_name, siteAddress: c.site_address, contactName: c.contact_name,
     contactPhone: c.contact_phone, jobType: c.job_type, description: c.description, priority: c.priority, dueAt: c.due_at,

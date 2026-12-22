@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { imageUrl, uploadPhoto } from '../api';
 import { dayhm, companyShort } from '../format';
 import { DropInput } from '../components/Dropdown';
+import { PhotoButtons } from '../components/PhotoButtons';
 import { TextPick, warrantyText } from '../components/Pick';
 import { WS_LABEL } from './Workshop';
 import { Hit, type BibleHit } from './Bible';
@@ -277,9 +278,7 @@ function JobView({ id, api, token, me, onBack }: { id: string; api: <T = any>(m:
           {d.photos.length > 0 && <div className="photos">{d.photos.map((p) => <Photo key={p.id} id={p.id} token={token} label={`${p.tag ?? 'Photo'} · ${dayhm(p.taken_at)}`} />)}</div>}
           <div className="photoPick">
             <select aria-label="Photo type" value={tag} onChange={(e) => setTag(e.target.value)} style={{ width: 'auto' }}>{['Booked in', 'Before', 'During', 'After', 'Damage found'].map((t) => <option key={t}>{t}</option>)}</select>
-            <label className="btn" htmlFor="bph2">Add photos</label>
-            <input id="bph2" type="file" accept="image/*" capture="environment" multiple hidden onChange={async (e) => {
-              const files = Array.from(e.target.files ?? []); e.target.value = '';
+            <PhotoButtons onFiles={async (files) => {
               await act(async () => {
                 if (d.assigned_to !== me.id && me.role === 'tech') await api('POST', `/api/bench/jobs/${id}/take`, {});
                 for (const f of files) await uploadPhoto(id, f, tag, token);
@@ -308,7 +307,7 @@ function JobView({ id, api, token, me, onBack }: { id: string; api: <T = any>(m:
           {d.time.length > 0 && <p className="small">{d.time.map((t) => `${t.name} ${t.hours.toFixed(2)} h${t.running ? ' (running)' : ''}`).join(' · ')} · total {total.toFixed(2)} h</p>}
 
           <h2>Status</h2>
-          {st === 'sent_out' ? <p className="mute">At {d.repair_vendor ?? 'an outside repair shop'}. The office books it back in when it returns.</p> : (
+          {st === 'sent_out' ? <p className="mute">At {d.repair_vendor ?? 'a supplier'}. The office books it back in when it returns.</p> : (
             <div className="actions">
               {STEPS.filter((s) => s !== st).map((s) => (
                 <button key={s} className={s === 'ready' ? 'pri' : ''} onClick={() => (s === 'ready' ? setReadyForm(true) : act(() => api('POST', `/api/bench/jobs/${id}/status`, { status: s }), `Now: ${WS_LABEL[s]}.`))}>{WS_LABEL[s]}</button>
