@@ -20,6 +20,7 @@ import { Audit } from './pages/Audit';
 import { Costing } from './pages/Costing';
 import { Accounts } from './pages/Accounts';
 import { Bible } from './pages/Bible';
+import { Stock } from './stock/Stock';
 import { Phone } from './phone/Phone';
 import { cachedMe } from './phone/me';
 import { Menu } from './components/Dropdown';
@@ -59,7 +60,8 @@ export function App() {
   }, []);
   useEffect(() => { localStorage.setItem('jobcarder.co', co); }, [co]);
 
-  if (hash.startsWith('/bench')) return <Bench />;
+  if (hash.startsWith('/bench')) return <Bench key="bench" />;
+  if (hash.startsWith('/storeroom')) return <Bench key="storeroom" kind="storeroom" />;
   setCurrentMe(me);
   if (!checked) return null;
   if (!me) return <Login onIn={setMe} />;
@@ -72,11 +74,12 @@ export function App() {
   type Link = [string, string];
   const groups: [string, (false | Link)[]][] = [
     ['Jobs', [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['deliveries', 'Deliveries'], ['chase', 'Chase today'], ['bible', 'Workshop bible'], ['dashboard', 'Dashboard']]],
+    ['Stock', [['stock', 'Stock list'], ['stock/out', 'Take out'], ['stock/back', 'Bring back'], can('stock.manage') && ['stock/receive', 'Receive'], can('stock.manage') && ['stock/count', 'Count in'], ['stock/sales', 'Taken, not invoiced']]],
     ['Contacts & parts', [['customers', 'Customers'], ['suppliers', 'Suppliers'], ['parts', 'Parts and job kits']]],
     ['Accounts & reports', [(can('costing.edit') || can('accounts.capture')) && ['accounts', 'Accounts'], can('reports.view') && ['reports', 'Reports']]],
     ['Admin', [['team', 'Team'], can('settings.manage') && ['settings', 'Settings'], can('audit.view') && ['audit', 'Audit log']]],
   ];
-  const here = section === 'costing' ? 'accounts' : section ?? 'jobs';
+  const here = section === 'costing' ? 'accounts' : section === 'stock' && id ? `stock/${id}` : section ?? 'jobs';
   const link = ([k, l]: Link) => <a key={k} href={`#/${k}`} aria-current={here === k ? 'page' : undefined}>{l}</a>;
   return (
     <>
@@ -95,7 +98,7 @@ export function App() {
           <Menu label={me.name} className="last"><button type="button" onClick={() => { token.clear(); setMe(null); }}>Sign out</button></Menu>
         </nav>
       </header>
-      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : section === 'costing' && id ? <Costing id={id} /> : section === 'accounts' ? <Accounts co={co} /> : section === 'bible' ? <Bible /> : section === 'deliveries' ? <Deliveries co={co} /> : section === 'chase' ? <Chase co={co} me={me} /> : section === 'suppliers' ? <Suppliers /> : <Jobs co={co} selected={id ?? null} me={me} />}
+      {section === 'dashboard' ? <Dashboard co={co} /> : section === 'team' ? <Team me={me} /> : section === 'customers' ? <Customers co={co} selected={id ?? null} /> : section === 'parts' ? <Parts /> : section === 'workshop' ? <Workshop co={co} /> : section === 'reports' && can('reports.view') ? <Reports co={co} /> : section === 'settings' && can('settings.manage') ? <Settings /> : section === 'audit' && can('audit.view') ? <Audit /> : section === 'costing' && id ? <Costing id={id} /> : section === 'accounts' ? <Accounts co={co} /> : section === 'bible' ? <Bible /> : section === 'deliveries' ? <Deliveries co={co} /> : section === 'chase' ? <Chase co={co} me={me} /> : section === 'stock' ? <Stock key={id} page={id ?? 'list'} co={co} />: section === 'suppliers' ? <Suppliers /> : <Jobs co={co} selected={id ?? null} me={me} />}
     </>
   );
 }

@@ -4,7 +4,7 @@ import { tx, type Db, type Q } from './db.js';
 import { addAuditRules, writeAudit } from './audit.js';
 import { addEvent, addOfficeNote, addOfficeParts, HttpError, lockCard, type Actor, notify } from './jobs.js';
 import { hashPassword, verifyPassword } from './passwords.js';
-import type { Guards } from './perms.js';
+import { effective, type Guards } from './perms.js';
 import { activeLists } from './lists.js';
 import { changeWorkshopStatus } from './workshop.js';
 
@@ -97,8 +97,8 @@ export async function registerBench(app: FastifyInstance, db: Db, { anyone, can 
     (await db.query('SELECT b.*, u.name AS created_by_name FROM benches b LEFT JOIN users u ON u.id = b.created_by ORDER BY b.revoked_at NULLS FIRST, b.created_at DESC')).rows);
 
   app.post('/api/benches', { preHandler: can('settings.manage') }, async (req) => {
-    const { name } = z.object({ name: z.string().trim().min(1).max(100) }).parse(req.body);
-    const id = (await db.query('INSERT INTO benches (name, created_by) VALUES ($1, $2) RETURNING id', [name, req.user.id])).rows[0].id;
+    const { name, kind } = z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(['workshop', 'storeroom']).default('workshop') }).parse(req.body);
+    const id = (await db.query('INSERT INTO benches (name, created_by, kind) VALUES ($1, $2, $3) RETURNING id', [name, req.user.id, kind])).rows[0].id;
     // Long-lived: the bench stays set up until the office switches it off here.
     const benchToken = app.jwt.sign({ bench: id } as any, { expiresIn: '3650d' });
     return { id, benchToken };
@@ -132,16 +132,18 @@ export async function registerBench(app: FastifyInstance, db: Db, { anyone, can 
   app.get('/api/bench/people', async (req) => {
     const b = await bench(req);
     const people = (
-      await db.query(`SELECT id, name, role FROM users WHERE active AND pin_hash IS NOT NULL AND (role IN ('tech', 'admin') OR (role = 'office' AND 'workshop.manage' = ANY(COALESCE(permissions, ARRAY['workshop.manage'])))) ORDER BY name`)
+      // Anyone with a PIN may take stock (sales do too); the workshop bench is for workshop people.
+      await db.query(`SELECT id, name, role FROM users WHERE active AND pin_hash IS NOT NULL AND (role IN ('tech', 'admin') OR (role = 'office' AND ($1 = 'storeroom' OR 'workshop.manage' = ANY(COALESCE(permissions, ARRAY['workshop.manage']))))) ORDER BY name`, [b.kind])
     ).rows;
-    return { bench: { id: b.id, name: b.name }, people };
+    return { bench: { id: b.id, name: b.name, kind: b.kind }, people };
   });
 
   app.post('/api/bench/login', async (req, reply) => {
     const b = await bench(req);
     const { userId, pin } = z.object({ userId: z.string().uuid(), pin: z.string().max(20) }).parse(req.body);
     const u = (await db.query('SELECT * FROM users WHERE id = $1', [userId])).rows[0];
-    if (!u || !u.active || !u.pin_hash || u.role === 'driver') return reply.status(401).send({ error: 'PIN sign-in is not set up for this person' });
+    const mayBench = b.kind === 'storeroom' || u?.role !== 'office' || effective(u.role, u.permissions).includes('workshop.manage');
+    if (!u || !u.active || !u.pin_hash || u.role === 'driver' || !mayBench) return reply.status(401).send({ error: 'PIN sign-in is not set up for this person' });
     if (u.pin_locked_until && new Date(u.pin_locked_until) > new Date()) {
       return reply.status(429).send({ error: `Too many wrong PINs. Try again after ${new Date(u.pin_locked_until).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Johannesburg' })}, or ask the office.` });
     }
@@ -153,8 +155,12 @@ export async function registerBench(app: FastifyInstance, db: Db, { anyone, can 
       return reply.status(401).send({ error: lock ? `Wrong PIN ${PIN_TRIES} times. PIN sign-in is locked for ${PIN_LOCK_MIN} minutes.` : 'Wrong PIN' });
     }
     await db.query('UPDATE users SET pin_failures = 0, pin_locked_until = NULL WHERE id = $1', [u.id]);
-    await writeAudit(db, { userId: u.id, userName: u.name, action: 'login', entity: 'bench', entityId: b.id, label: b.name, summary: 'Signed in at the workshop bench', ip: req.ip, status: 200 });
+    await writeAudit(db, { userId: u.id, userName: u.name, action: 'login', entity: 'bench', entityId: b.id, label: b.name, summary: b.kind === 'storeroom' ? 'Signed in at the storeroom' : 'Signed in at the workshop bench', ip: req.ip, status: 200 });
     const actor: Actor = { id: u.id, name: u.name, role: u.role };
+    if (b.kind === 'storeroom') {
+      const permissions = effective(u.role, u.permissions);
+      return { token: app.jwt.sign({ ...actor, scope: 'storeroom' }, { expiresIn: '10h' }), user: { ...actor, manage: permissions.includes('stock.manage') } };
+    }
     // A short session: the bench also signs people out after a few idle minutes.
     return { token: app.jwt.sign(actor, { expiresIn: '10h' }), user: actor };
   });

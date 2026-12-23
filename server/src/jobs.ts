@@ -20,6 +20,8 @@ export interface Actor {
   id: string;
   name: string;
   role: Role;
+  /** Signed in with a PIN on the storeroom computer: only the stock pages work. */
+  scope?: 'storeroom';
 }
 
 export class HttpError extends Error {
@@ -320,7 +322,7 @@ export async function cardForPhone(q: Q, id: string) {
 
 // ---------- office additions to a card (they reach the phone like any other change) ----------
 
-async function touch(q: Q, card: any) {
+export async function touch(q: Q, card: any) {
   await q.query('UPDATE job_cards SET version = version + 1, updated_at = now() WHERE id = $1', [card.id]);
   if (card.status !== 'draft') await notify(q, card.id, [card.assigned_to]);
 }
@@ -332,22 +334,27 @@ export async function addOfficeNote(q: Q, actor: Actor, id: string, body: string
   await touch(q, card);
 }
 
-export async function addOfficeParts(q: Q, actor: Actor, id: string, items: { partId?: string | null; name: string; qty: number; unit?: string | null; partCode?: string | null }[]) {
+export async function addOfficeParts(q: Q, actor: Actor, id: string, items: { partId?: string | null; name: string; qty: number; unit?: string | null; partCode?: string | null }[], how = ''): Promise<string[]> {
   const card = await lockCard(q, id);
+  const ids: string[] = [];
   for (const it of items) {
     // The catalogue price at the time is kept on the job, so a later price change doesn't alter it.
-    await q.query(
+    const r = await q.query(
       `INSERT INTO job_parts (job_id, part_id, name, part_code, qty, unit, added_by, added_at, unit_price)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,now(), (SELECT sell_price FROM parts WHERE id = $2))`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,now(), (SELECT sell_price FROM parts WHERE id = $2)) RETURNING id`,
       [id, it.partId ?? null, it.name, it.partCode ?? null, it.qty, it.unit ?? null, actor.id],
     );
+    ids.push(r.rows[0].id);
   }
-  await addEvent(q, { jobId: id, kind: 'part', summary: `Parts added by ${actor.name}: ${items.map((i) => `${i.name} x${i.qty}`).join(', ')}`, actorId: actor.id });
+  await addEvent(q, { jobId: id, kind: 'part', summary: `Parts added by ${actor.name}${how && ` ${how}`}: ${items.map((i) => `${i.name} x${i.qty}`).join(', ')}`, actorId: actor.id });
   await touch(q, card);
+  return ids;
 }
 
 export async function removeOfficePart(q: Q, actor: Actor, id: string, partRowId: string) {
   const card = await lockCard(q, id);
+  const st = (await q.query('SELECT o.ref_no FROM stock_out_lines l JOIN stock_outs o ON o.id = l.out_id WHERE l.job_part_id = $1 AND l.returned_qty < l.qty', [partRowId])).rows[0];
+  if (st) throw new HttpError(400, `This came from the storeroom (${st.ref_no}). Bring it back there and it leaves the job card.`);
   const r = await q.query('UPDATE job_parts SET removed_at = now() WHERE id = $1 AND job_id = $2 AND removed_at IS NULL RETURNING name', [partRowId, id]);
   if (!r.rowCount) throw new HttpError(404, 'Part not found on this job card');
   await addEvent(q, { jobId: id, kind: 'part_removed', summary: `Part removed by ${actor.name}: ${r.rows[0].name}`, actorId: actor.id });

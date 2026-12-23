@@ -184,7 +184,7 @@ test('upgrading keeps earlier send-outs and turns their repair shops into suppli
     // Put the database back to how it was before this version, with old data in it.
     await q.query(`BEGIN; DELETE FROM job_cards; DELETE FROM user_companies; DELETE FROM devices; DELETE FROM users;
       ALTER TABLE job_cards DROP COLUMN parent_id, DROP COLUMN delivery_type, DROP COLUMN supplier_id, DROP COLUMN requested_by, DROP COLUMN status_before;
-      DROP TABLE suppliers;
+      DROP TABLE suppliers CASCADE; -- later tables point at it
       INSERT INTO pick_lists (list, value) VALUES ('repair_vendor', 'Tech Repairs CPT');
       INSERT INTO job_cards (company_id, job_no, kind, customer_name, description, workshop_status, status, repair_vendor, vendor_ref, sent_out_at) VALUES
         ('lanlink', 'LL-1', 'workshop', 'A', 'x', 'sent_out', 'started', 'tech repairs cpt ', 'RMA-1', now()),

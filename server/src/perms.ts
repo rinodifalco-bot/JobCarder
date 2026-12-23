@@ -12,6 +12,7 @@ export const PERMISSIONS = {
   'workshop.manage': 'Change workshop status, send items out, hand over to customers',
   'customers.edit': 'Add and edit customers, sites and contacts',
   'parts.edit': 'Edit the parts catalogue and job kits',
+  'stock.manage': 'Count, receive and correct stock, print barcodes',
   'costing.edit': 'Fill in costing (labour and prices) and send to accounts',
   'accounts.capture': 'Mark costings as captured in Omnibooks',
   'reports.view': 'See reports',
@@ -25,7 +26,7 @@ export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 /** Used when a person has no custom list. */
 export const ROLE_DEFAULTS: Record<Role, Permission[]> = {
   admin: ALL_PERMISSIONS,
-  office: ALL_PERMISSIONS.filter((p) => !['cards.delete', 'settings.manage', 'users.manage', 'audit.view', 'accounts.capture'].includes(p)),
+  office: ALL_PERMISSIONS.filter((p) => !['cards.delete', 'settings.manage', 'users.manage', 'audit.view', 'accounts.capture', 'stock.manage'].includes(p)),
   tech: [],
   driver: [],
 };
@@ -36,6 +37,7 @@ export const PRESETS: { name: string; role: 'admin' | 'office'; permissions: Per
   { name: 'Office manager', role: 'office', permissions: ROLE_DEFAULTS.office },
   { name: 'Capturer', role: 'office', permissions: ['cards.create', 'cards.edit', 'cards.send', 'customers.edit', 'workshop.manage'] },
   { name: 'Accounts', role: 'office', permissions: ['costing.edit', 'accounts.capture', 'reports.view'] },
+  { name: 'Storeroom', role: 'office', permissions: ['stock.manage'] },
   { name: 'View only', role: 'office', permissions: [] },
 ];
 

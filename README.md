@@ -98,6 +98,26 @@ A shared PC or tablet in the workshop where staff work on booked-in items withou
 Sending items out for repair and handing them back to the customer stay with the office. A bench signs the person
 out after 5 minutes without use; a running timer keeps going until they stop it.
 
+## Stock and the storeroom
+
+LAN Link and Go Connect share one storeroom. Each item taken out is marked for one of the two companies.
+
+1. **Storeroom computer:** open `http://<server>/#/storeroom` on it and sign in once with an admin account. Give everyone who
+   takes stock a **PIN** on the Team page. A PIN sign-in there only opens the stock screens.
+2. **Who may count and receive:** tick "Count, receive and correct stock, print barcodes" for the person in charge
+   (Team page; the "Storeroom" preset has only that). Admins can always do it. Everyone with a PIN can take out and bring back.
+3. **Count in**, shelf by shelf: scan an item, fill in how many, save. The maker's barcode is used where there is one. Items
+   without one get a `JC` barcode to print on the label printer. Cable and small parts only need a label on the shelf. Items
+   marked for serial numbers are scanned one by one.
+4. **Take out:** scan the items, then choose a job, a sale (customer and a quote or file number), a technician's vehicle or
+   office use. Items for a job go onto its job card and costing, so don't add them there again by hand.
+5. **Bring back:** scan the item or search. Items for a job come off the job card again.
+6. **Taken, not invoiced** (Stock menu) lists sales until accounts fill in the Omnibooks invoice number or everything came
+   back. Amber after 3 days, red after 7.
+
+A hand scanner that types like a keyboard (USB or Bluetooth) works without setup. Taking more than the books show is allowed,
+and the item then shows under "Needs a count". Parts added by hand on a job card or at the bench do not change the stock.
+
 ## Build plan
 
 1. **Stage 1 (this stage):** server, database, sync engine with tests, office web app, self-hosting package.

@@ -129,7 +129,7 @@ function fromBody(body: unknown) {
 const ID_NAMES: Record<string, string> = {
   assigned_to: 'users', created_by: 'users', deleted_by: 'users', assignedTo: 'users',
   customer_id: 'customers', customerId: 'customers', site_id: 'customer_sites', siteId: 'customer_sites',
-  supplier_id: 'suppliers', requested_by: 'users', requestedBy: 'users',
+  supplier_id: 'suppliers', requested_by: 'users', requestedBy: 'users', forUser: 'users', supplierId: 'suppliers',
 };
 async function nameIds(db: Db, changes: Record<string, { from?: unknown; to?: unknown }>) {
   for (const [k, v] of Object.entries(changes)) {
