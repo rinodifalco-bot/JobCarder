@@ -299,7 +299,15 @@ export async function cardForPhone(q: Q, id: string) {
     q.query('SELECT id, kind, tag, taken_at FROM attachments WHERE job_id = $1 ORDER BY taken_at', [id]),
     q.query('SELECT name, brand_color FROM companies WHERE id = $1', [c.company_id]),
   ]);
-  const d = c.kind === 'delivery' && (
+  const goods = c.stock_out_id && (
+    await q.query(
+      `SELECT o.ref_no AS "parentNo", o.quote_no AS "quoteNo", o.file_no AS "fileNo", r.name AS "requestedBy", r.phone AS "requestedByPhone", '[]'::json AS "itemPhotos",
+         (SELECT COALESCE(json_agg(json_build_object('name', l.name, 'unit', l.unit, 'qty', l.qty::float, 'serials', l.serials) ORDER BY l.name), '[]') FROM delivery_lines l WHERE l.delivery_id = $3) AS goods
+       FROM stock_outs o LEFT JOIN users r ON r.id = $2 WHERE o.id = $1`,
+      [c.stock_out_id, c.requested_by, id],
+    )
+  ).rows[0];
+  const d = goods || c.parent_id && (
     await q.query(
       `SELECT j.job_no AS "parentNo", r.name AS "requestedBy", r.phone AS "requestedByPhone",
          (SELECT COALESCE(json_agg(json_build_object('id', a.id, 'tag', a.tag, 'taken_at', a.taken_at) ORDER BY a.taken_at), '[]')

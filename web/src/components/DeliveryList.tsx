@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { api, can } from '../api';
-import { ago, dayhm } from '../format';
+import { ago, dayhm, goodsText, type Goods } from '../format';
 import { Photo } from '../pages/CardDetail';
 
 export interface Person { id: string; name: string; role: string; active: boolean; companies: string[] | null }
 export interface Delivery {
-  id: string; job_no: string; company_id: string; parent_id: string; parent_no: string; delivery_type: 'deliver' | 'collect'; status: string;
+  id: string; job_no: string; company_id: string; parent_id: string | null; parent_no: string; delivery_type: 'deliver' | 'collect'; status: string;
   supplier_name: string; contact_name: string | null; contact_phone: string | null; address: string | null; description: string; due_at: string | null;
   signed_at: string | null; signed_by_name: string | null; item_description: string | null; item_make: string | null; item_model: string | null;
   item_serial: string | null; item_accessories: string | null; item_condition: string | null; under_warranty: boolean | null; warranty_notes: string | null;
   vendor_ref: string | null; created_at: string; assigned_to: string | null; person_name: string | null; person_phone: string | null; person_last_seen: string | null;
+  /** Goods sold from the storeroom, on their way to a customer (supplier_name is then the customer). */
+  stock_out_id: string | null; goods: Goods[]; quote_no: string | null; file_no: string | null; invoice_no: string | null;
   requested_by_name: string | null; requested_by_phone: string | null; rag: string; reason: string;
   attachments: { id: string; kind: string; tag: string | null; taken_at: string }[];
   notes: { id: string; body: string; written_at: string; author: string | null }[];
@@ -42,7 +44,7 @@ function Item({ d, people, withJob, onChanged }: { d: Delivery; people: Person[]
   const [name, setName] = useState(d.contact_name ?? '');
   const [err, setErr] = useState('');
   const open = !['signed', 'cancelled'].includes(d.status);
-  const manage = open && can('workshop.manage');
+  const manage = open && (can('workshop.manage') || (!!d.stock_out_id && (can('cards.send') || can('stock.manage'))));
   const run = async (method: string, path: string, body: unknown) => {
     setErr('');
     try { await api(method, `/api/deliveries/${d.id}${path}`, body); setForm(null); onChanged(); } catch (e) { setErr((e as Error).message); }
@@ -53,7 +55,7 @@ function Item({ d, people, withJob, onChanged }: { d: Delivery; people: Person[]
         <span><b>{d.job_no}</b> · {d.delivery_type === 'deliver' ? 'Take to' : 'Collect from'} {d.supplier_name}</span>
         <span className="chip">{deliveryStatus(d)}</span>
       </div>
-      {withJob && <p className="small">{itemName(d)} · <a href={`#/jobs/${d.parent_id}`}>Open {d.parent_no}</a></p>}
+      {withJob && <p className="small">{d.stock_out_id ? `Sale${d.quote_no ? ` on quote ${d.quote_no}` : d.file_no ? `, file ${d.file_no}` : ''}: ${goodsText(d.goods)}` : <>{itemName(d)} · <a href={`#/jobs/${d.parent_id}`}>Open {d.parent_no}</a></>}</p>}
       {d.status === 'signed' && <p className="small">{d.delivery_type === 'deliver' ? 'Received' : 'Handed over'} and signed by <b>{d.signed_by_name}</b>, {dayhm(d.signed_at)}{d.person_name && ` · ${d.person_name}`}</p>}
       {open && d.due_at && <p className="small mute">Due {dayhm(d.due_at)}</p>}
       {(d.rag === 'red' || d.rag === 'amber') && open && <p className={`why ${d.rag}`}>{d.reason}{d.status === 'sent' && d.rag === 'red' && `. Phone last in touch ${ago(d.person_last_seen)}`}</p>}
@@ -77,7 +79,7 @@ function Item({ d, people, withJob, onChanged }: { d: Delivery; people: Person[]
       )}
       {form === 'cancel' && (
         <form className="sub" onSubmit={(e) => { e.preventDefault(); run('POST', '/cancel', {}); }}>
-          <p>Cancel {d.job_no}?{d.delivery_type === 'deliver' && !['started'].includes(d.status) && ' If the item has not left, it goes back to its previous workshop status.'}</p>
+          <p>Cancel {d.job_no}?{d.stock_out_id && ' The goods stay on the list of what is taken out until they are brought back to the storeroom.'}{!d.stock_out_id && d.delivery_type === 'deliver' && !['started'].includes(d.status) && ' If the item has not left, it goes back to its previous workshop status.'}</p>
           <div className="actions"><button className="pri sm">Yes, cancel it</button><button type="button" className="sm" onClick={() => setForm(null)}>Keep it</button></div>
         </form>
       )}

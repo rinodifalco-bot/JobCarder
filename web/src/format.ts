@@ -46,3 +46,6 @@ export function isoToLocal(d: string | null | undefined) {
 /** Dates without a time, as 'YYYY-MM-DD'. */
 export const today = () => isoToLocal(new Date().toISOString()).slice(0, 10);
 export const showDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' });
+
+export interface Goods { name: string; unit: string | null; qty: number; serials: string[] }
+export const goodsText = (g: Goods[]) => g.map((x) => `${x.qty}${x.unit && x.unit !== 'each' ? ` ${x.unit}` : ''} × ${x.name}`).join(', ');

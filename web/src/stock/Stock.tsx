@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CompanyFilter } from '../App';
 import { api, can, token } from '../api';
 import { companyShort, dayhm } from '../format';
+import { DeliverGoods } from './DeliverGoods';
 import { usePoll } from '../usePoll';
 import { BringBack } from './BringBack';
 import { CountIn, Receive } from './ComeIn';
@@ -12,7 +13,8 @@ import { TakeOut } from './TakeOut';
 /** The stock pages of the office app. */
 export function Stock({ page, co }: { page: string; co: CompanyFilter }) {
   const manage = can('stock.manage');
-  if (page === 'sales') return <Taken co={co} />;
+  if (page === 'sales') return <Taken key="sales" co={co} first="uninvoiced" />;
+  if (page === 'pod') return <Taken key="pod" co={co} first="nopod" />;
   if (page === 'out') return <main className="pad"><h1>Take out of the storeroom</h1><TakeOut api={api} /></main>;
   if (page === 'back') return <main className="pad"><h1>Bring back to the storeroom</h1><BringBack api={api} /></main>;
   if (page === 'receive' && manage) return <main className="pad"><h1>Receive stock</h1><Receive api={api} /></main>;
@@ -119,20 +121,22 @@ function Detail({ id, manage, onChange, onLabel }: { id: string; manage: boolean
   );
 }
 
-const VIEWS = { uninvoiced: 'Sales not invoiced yet', vehicles: "In technicians' vehicles", all: 'Everything taken out' };
+const VIEWS = { uninvoiced: 'Sales not invoiced yet', nopod: 'Sales without a signed POD', vehicles: "In technicians' vehicles", all: 'Everything taken out' };
 /** A sale waiting this many days for its invoice turns amber, then red. */
 const AMBER = 3;
 const RED = 7;
 
-function Taken({ co }: { co: CompanyFilter }) {
-  const [view, setView] = useState<keyof typeof VIEWS>('uninvoiced');
+function Taken({ co, first }: { co: CompanyFilter; first: keyof typeof VIEWS }) {
+  const [delivering, setDelivering] = useState<string | null>(null);
+  const canDeliver = can('cards.send') || can('workshop.manage') || can('stock.manage');
+  const [view, setView] = useState(first);
   const [q, setQ] = useState('');
   const { data, error, refresh } = usePoll(() => api<Out[]>('GET', `/api/stock/outs?view=${view}&q=${encodeURIComponent(q)}${co === 'all' ? '' : `&companyId=${co}`}`), [view, q, co], 15000);
   const canInvoice = can('accounts.capture') || can('costing.edit') || can('stock.manage');
   return (
     <main className="pad">
       <h1>Taken out of the storeroom</h1>
-      <p className="mute">Sales take items on a quote, before there is an invoice. Each one stays on this list until accounts fill in the invoice number or the items come back.</p>
+      <p className="mute">Sales take items on a quote, before there is an invoice. Each one stays listed until accounts fill in the invoice number, and until the customer signed for the goods (POD).</p>
       <div className="bar">
         <select aria-label="Show" value={view} onChange={(e) => setView(e.target.value as keyof typeof VIEWS)}>{Object.entries(VIEWS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <input type="search" aria-label="Search" placeholder="Search customer, quote, file, item or person" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -148,12 +152,17 @@ function Taken({ co }: { co: CompanyFilter }) {
               <p>{o.lines.map((l) => `${units(l.qty, l.unit)} × ${l.name}${l.serials.length ? ` (${l.serials.join(', ')})` : ''}${l.returned ? `, ${l.returned >= l.qty ? 'all' : units(l.returned, l.unit)} back` : ''}`).join('; ')}</p>
               <p className="mute small">{o.ref_no} · {o.taken_by_name} · {dayhm(o.taken_at)}{o.note ? ` · ${o.note}` : ''}{o.job_id && <> · <a href={`#/jobs/${o.job_id}`}>Open the job card</a></>}</p>
               {rag && <p className={`why ${rag}`}>{o.days} days without an invoice</p>}
+              {o.destination === 'sale' && o.delivery_id && <p>{o.delivery_status === 'signed' ? <>Received and signed by <b>{o.signed_by_name}</b>, {dayhm(o.signed_at)}</> : <>Delivery note {o.delivery_no}: {o.delivery_status === 'draft' ? 'on paper, not signed yet' : `with ${o.driver_name}, ${o.delivery_status === 'started' ? 'on the way' : 'not left yet'}`}</>}
+                {' · '}<a href={`#/delivery/${o.delivery_id}`}>{o.delivery_status === 'signed' ? 'Open the signed POD' : 'Open the note'}</a></p>}
+              {o.destination === 'sale' && !o.delivery_id && canDeliver && o.lines.some((l) => stillOut(l) > 0) && (delivering === o.id
+                ? <DeliverGoods o={o} onClose={() => setDelivering(null)} onDone={() => { setDelivering(null); refresh(); }} />
+                : <div className="actions"><button className="sm" onClick={() => setDelivering(o.id)}>Make delivery note…</button></div>)}
               {o.destination === 'sale' && (waiting || o.invoice_no) && <Invoice o={o} may={canInvoice} onSaved={refresh} />}
             </li>
           );
         })}
       </ul>
-      {data && !data.length && <p className="mute">{q ? 'Nothing matches.' : view === 'uninvoiced' ? 'Every sale has its invoice.' : 'Nothing here.'}</p>}
+      {data && !data.length && <p className="mute">{q ? 'Nothing matches.' : view === 'uninvoiced' ? 'Every sale has its invoice.' : view === 'nopod' ? 'Every sale was signed for.' : 'Nothing here.'}</p>}
     </main>
   );
 }

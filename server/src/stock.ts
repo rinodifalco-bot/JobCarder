@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { addAuditRules } from './audit.js';
 import { tx, type Db, type Q } from './db.js';
 import { addEvent, addOfficeParts, HttpError, lockCard, touch, type Actor } from './jobs.js';
+import { takeOffNote } from './deliveries.js';
 import type { Guards } from './perms.js';
 
 const out = { entity: 'stock_out', table: 'stock_outs', labelCol: 'ref_no' };
@@ -235,6 +236,7 @@ async function bringBack(q: Q, actor: Actor, outId: string, b: z.infer<typeof Re
   if (new Set(b.lines.map((l) => l.lineId)).size !== b.lines.length) throw new HttpError(400, 'The same item is listed twice');
   const parts = (await q.query('SELECT id, name FROM parts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [wanted.map((w) => w.line.part_id)])).rows;
   const back: string[] = [];
+  const off: { lineId: string; qty: number; serials: string[] }[] = [];
   for (const { line, qty: asked, serials } of wanted) {
     const name = parts.find((p) => p.id === line.part_id).name;
     // What was scanned out by serial number comes back by serial number, also if the item's setting changed since.
@@ -257,13 +259,15 @@ async function bringBack(q: Q, actor: Actor, outId: string, b: z.infer<typeof Re
       else await q.query('UPDATE job_parts SET removed_at = COALESCE(removed_at, now()) WHERE id = $1', [line.job_part_id]);
     }
     back.push(`${name} x${qty}`);
+    off.push({ lineId: line.id, qty, serials: serials ?? [] });
   }
   if (card) {
     await addEvent(q, { jobId: card.id, kind: 'part_removed', summary: `Back in the storeroom (${o.ref_no}, ${actor.name}): ${back.join(', ')}`, actorId: actor.id });
     await touch(q, card);
   }
   const billed = o.invoice_no ? `invoice ${o.invoice_no}` : card && ['sent', 'invoiced'].includes(card.accounting_status) ? `the costing of ${card.job_no}` : null;
-  return { ok: true, back: back.join('; '), warning: billed ? `This was already on ${billed}. Tell accounts that it came back.` : null };
+  const warning = [billed && `This was already on ${billed}. Tell accounts that it came back.`, await takeOffNote(q, actor, outId, off)].filter(Boolean).join(' ');
+  return { ok: true, back: back.join('; '), warning: warning || null };
 }
 
 /** ZPL text for a shelf or item label with a Code 128 barcode, which every hand scanner can read. */
@@ -449,14 +453,16 @@ export async function registerStock(app: FastifyInstance, db: Db, { crew, can, c
   });
 
   app.get('/api/stock/outs', { preHandler: crew }, async (req) => {
-    const p = z.object({ q: z.string().default(''), companyId: z.string().optional(), view: z.enum(['uninvoiced', 'vehicles', 'open', 'all']).default('all') }).parse(req.query);
+    const p = z.object({ q: z.string().default(''), companyId: z.string().optional(), view: z.enum(['uninvoiced', 'nopod', 'vehicles', 'open', 'all']).default('all') }).parse(req.query);
     const where = {
       uninvoiced: `o.destination = 'sale' AND o.invoice_no IS NULL AND still_out > 0`, vehicles: `o.destination = 'vehicle' AND still_out > 0`, open: 'still_out > 0', all: 'true',
+      nopod: `o.destination = 'sale' AND still_out > 0 AND d.status IS DISTINCT FROM 'signed'`,
     }[p.view];
     const r = await db.query(
       `SELECT o.id, o.ref_no, o.company_id, o.destination, o.job_id, j.job_no, o.customer_name, o.quote_no, o.file_no, o.note, o.taken_at, o.invoice_no, o.invoiced_at,
-              t.name AS taken_by_name, f.name AS for_name, i.name AS invoiced_by_name, l.lines, floor(EXTRACT(EPOCH FROM now() - o.taken_at) / 86400)::int AS days
+              t.name AS taken_by_name, f.name AS for_name, i.name AS invoiced_by_name, l.lines, d.id AS delivery_id, d.job_no AS delivery_no, d.status AS delivery_status, d.signed_by_name, d.signed_at, du.name AS driver_name, o.customer_id, floor(EXTRACT(EPOCH FROM now() - o.taken_at) / 86400)::int AS days
        FROM stock_outs o LEFT JOIN job_cards j ON j.id = o.job_id JOIN users t ON t.id = o.taken_by LEFT JOIN users f ON f.id = o.for_user LEFT JOIN users i ON i.id = o.invoiced_by
+       LEFT JOIN job_cards d ON d.stock_out_id = o.id AND d.status <> 'cancelled' LEFT JOIN users du ON du.id = d.assigned_to
        CROSS JOIN LATERAL (
          SELECT sum(x.qty - x.returned_qty) AS still_out, string_agg(x.name || ' ' || COALESCE(p.code, ''), ' ') AS names,
                 json_agg(json_build_object('id', x.id, 'partId', x.part_id, 'name', x.name, 'unit', x.unit, 'qty', x.qty::float, 'returned', x.returned_qty::float,
@@ -466,7 +472,7 @@ export async function registerStock(app: FastifyInstance, db: Db, { crew, can, c
          AND ($1 = '' OR lower(concat_ws(' ', o.ref_no, j.job_no, o.customer_name, o.quote_no, o.file_no, o.invoice_no, t.name, f.name, l.names)) LIKE '%' || lower($1) || '%'
            OR EXISTS (SELECT 1 FROM stock_out_lines x JOIN stock_serials s ON s.out_line_id = x.id WHERE x.out_id = o.id AND s.status = 'out' AND s.serial = upper($1))
            OR EXISTS (SELECT 1 FROM stock_out_lines x JOIN part_barcodes b ON b.part_id = x.part_id WHERE x.out_id = o.id AND b.code = $3))
-       ORDER BY ${p.view === 'uninvoiced' ? 'o.taken_at' : 'o.taken_at DESC'} LIMIT 300`,
+       ORDER BY ${['uninvoiced', 'nopod'].includes(p.view) ? 'o.taken_at' : 'o.taken_at DESC'} LIMIT 300`,
       [p.q.trim(), p.companyId ?? null, normCode(p.q)],
     );
     return r.rows;

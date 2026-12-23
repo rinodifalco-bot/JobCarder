@@ -19,7 +19,7 @@ export function TakeOut({ api, onDone }: { api: Api; onDone?: () => void }) {
   const [choices, setChoices] = useState<Choices | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ refNo: string; rows: Row[] } | null>(null);
+  const [done, setDone] = useState<{ refNo: string; rows: Row[]; sale: boolean } | null>(null);
   useEffect(() => { api<Choices>('GET', '/api/stock/choices').then(setChoices, (e) => setErr(e.message)); }, []);
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
@@ -36,7 +36,7 @@ export function TakeOut({ api, onDone }: { api: Api; onDone?: () => void }) {
         id, destination: dest, companyId: f.companyId || undefined, jobId: dest === 'job' ? job?.id : null, customerId, customerName: f.customer, quoteNo: f.quoteNo, fileNo: f.fileNo,
         forUser: f.forUser || null, note: f.note, lines: toLines(rows),
       });
-      setDone({ refNo: r.refNo, rows });
+      setDone({ refNo: r.refNo, rows, sale: dest === 'sale' });
       setId(uuid()); setRows([]); setDest(null); setJob(null); setF(blank);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -46,6 +46,7 @@ export function TakeOut({ api, onDone }: { api: Api; onDone?: () => void }) {
       <h2>{done.refNo} is saved</h2>
       <ul className="plain">{done.rows.map((r) => <li key={r.item.id}>{units(rowQty(r), r.item.unit)} × {r.item.name}</li>)}</ul>
       <p>Bringing something back? Scan it, or search for {done.refNo}.</p>
+      {done.sale && (onDone ? <p>If it must be delivered, the office makes the delivery note.</p> : <p><a href="#/stock/pod">Make the delivery note</a></p>)}
       <div className="actions">{onDone && <button className="pri big" onClick={onDone}>Finished, sign out</button>}<button className={onDone ? 'big' : 'pri'} onClick={() => setDone(null)}>Take something else</button></div>
     </div>
   );

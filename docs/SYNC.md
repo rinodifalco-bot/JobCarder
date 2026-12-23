@@ -20,7 +20,8 @@ technician's phone, and work the technician did never reached the office. JobCar
    new one. Anything the first technician did offline before the move is still accepted.
 
 Deliveries and collections are cards too (`kind = 'delivery'`, linked to the workshop job by `parent_id`), so every rule
-above holds for them. What happens to one is also written in the workshop job's history.
+above holds for them. What happens to one is also written in the workshop job's history. A delivery of goods sold from the
+storeroom has a `stock_out_id` instead of a `parent_id`, and its signature is the proof of delivery.
 
 ## The protocol
 

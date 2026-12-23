@@ -112,8 +112,12 @@ LAN Link and Go Connect share one storeroom. Each item taken out is marked for o
 4. **Take out:** scan the items, then choose a job, a sale (customer and a quote or file number), a technician's vehicle or
    office use. Items for a job go onto its job card and costing, so don't add them there again by hand.
 5. **Bring back:** scan the item or search. Items for a job come off the job card again.
-6. **Taken, not invoiced** (Stock menu) lists sales until accounts fill in the Omnibooks invoice number or everything came
+6. **Sales not invoiced** (Stock menu) lists sales until accounts fill in the Omnibooks invoice number or everything came
    back. Amber after 3 days, red after 7.
+7. **Sales without a POD** (Stock menu) lists sales nobody has signed for. **Make delivery note** there sends it to a driver's or
+   technician's phone, where the customer signs, or prints it for signing on paper (also when the customer fetches the goods).
+   The signed note, with signature, name, time and photos, opens from the sale and can be printed or saved as PDF. When goods
+   come back before anyone signed, they come off the note.
 
 A hand scanner that types like a keyboard (USB or Bluetooth) works without setup. Taking more than the books show is allowed,
 and the item then shows under "Needs a count". Parts added by hand on a job card or at the bench do not change the stock.
