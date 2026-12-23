@@ -5,10 +5,11 @@
 
 export type Status = 'draft' | 'sent' | 'received' | 'opened' | 'started' | 'done' | 'signed' | 'cancelled';
 
-/** For a delivery or collection. The card's customer, contact and address are then the supplier's. */
+/** For a delivery or collection. The card's customer, contact and address are then the supplier's. With `goods` it is a sale, going to the customer. */
 export interface DeliveryInfo {
   type: 'deliver' | 'collect'; parentNo: string; requestedBy: string | null; requestedByPhone: string | null; make: string | null; model: string | null;
   accessories: string | null; condition: string | null; vendorRef: string | null; mapAddress?: string | null; itemPhotos: { id: string; tag: string | null; taken_at: string }[];
+  goods?: { name: string; unit: string | null; qty: number; serials: string[] }[]; quoteNo?: string | null; fileNo?: string | null;
 }
 
 export interface Card {

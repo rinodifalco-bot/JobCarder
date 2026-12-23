@@ -122,7 +122,7 @@ export async function buildApp(db: Db, cfg: Config) {
     if (req.method === 'GET' || !url.startsWith('/api/cards/:id') || url === '/api/cards/:id/restore') return;
     const id = (req.params as { id?: string }).id;
     const r = await db.query('SELECT deleted_at, kind FROM job_cards WHERE id::text = $1', [id]);
-    if (r.rows[0]?.kind === 'delivery') return reply.status(400).send({ error: 'This is a delivery. Change it from the workshop job it belongs to.' });
+    if (r.rows[0]?.kind === 'delivery') return reply.status(400).send({ error: 'This is a delivery. Change it on the Deliveries page.' });
     if (r.rows[0]?.deleted_at && req.method !== 'DELETE') return reply.status(400).send({ error: 'This job card was deleted. Restore it first.' });
   });
 

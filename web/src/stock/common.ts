@@ -14,6 +14,7 @@ export interface Choices {
 export interface Out {
   id: string; ref_no: string; company_id: string; destination: 'job' | 'sale' | 'vehicle' | 'office'; job_id: string | null; job_no: string | null; customer_name: string | null;
   quote_no: string | null; file_no: string | null; note: string | null; taken_at: string; invoice_no: string | null; taken_by_name: string; for_name: string | null; invoiced_by_name: string | null; days: number;
+  customer_id: string | null; delivery_id: string | null; delivery_no: string | null; delivery_status: string | null; signed_by_name: string | null; signed_at: string | null; driver_name: string | null;
   lines: { id: string; partId: string; name: string; unit: string | null; qty: number; returned: number; serials: string[] }[];
 }
 /** One item on a list being filled in. */

@@ -218,7 +218,7 @@ export async function registerCosting(app: FastifyInstance, db: Db, { office, ca
               sb.name AS sent_by, db.name AS done_by, cu.accounting_ref AS customer_accounting_ref
        FROM job_cards c LEFT JOIN users sb ON sb.id = c.accounts_sent_by LEFT JOIN users db ON db.id = c.accounts_done_by
          LEFT JOIN customers cu ON cu.id = c.customer_id
-       WHERE c.deleted_at IS NULL AND c.status <> 'cancelled' AND ($1::text IS NULL OR c.company_id = $1) AND ${where}
+       WHERE c.deleted_at IS NULL AND c.kind <> 'delivery' AND c.status <> 'cancelled' AND ($1::text IS NULL OR c.company_id = $1) AND ${where}
        ORDER BY COALESCE(c.accounts_sent_at, c.done_at, c.created_at) ${status === 'invoiced' ? 'DESC' : 'ASC'} LIMIT 500`,
       status === 'uncosted' ? [companyId ?? null] : [companyId ?? null, status],
     );

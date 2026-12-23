@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { token, type Me } from '../api';
 import { dayhm, hm, STATUS_LABEL } from '../format';
 import { atLeast, Engine, type JobView, type Snapshot } from './engine';
+import { goodsText } from '../format';
 import { Delivery, deliveryLabel } from './Delivery';
 import { Job } from './Job';
 import type { Op } from './store';
@@ -87,7 +88,7 @@ function JobRow({ j }: { j: JobView }) {
       <span className="phRow"><b>{j.delivery ? `${j.delivery.type === 'deliver' ? 'Take to' : 'Collect from'} ` : ''}{j.customerName}</b>
         {!atLeast(j.status, 'opened') ? <span className="chip phNew">New</span> : <span className="chip">{j.delivery ? deliveryLabel(j) : STATUS_LABEL[j.status]}</span>}</span>
       <span>{j.jobNo}{j.jobType ? ` · ${j.jobType}` : ''}{['high', 'urgent'].includes(j.priority) && <b className="err"> · {j.priority === 'urgent' ? 'Urgent' : 'High priority'}</b>}</span>
-      {j.delivery && <span>{[j.itemDescription, j.delivery.make, j.delivery.model].filter(Boolean).join(' ')}</span>}
+      {j.delivery && <span>{j.delivery.goods ? goodsText(j.delivery.goods) : [j.itemDescription, j.delivery.make, j.delivery.model].filter(Boolean).join(' ')}</span>}
       {(j.siteAddress || j.itemDescription) && <span className="mute">{j.kind === 'workshop' ? j.itemDescription : j.siteAddress}</span>}
       {j.dueAt && <span className={late ? 'err' : 'mute'}>{late ? 'Overdue, was due' : 'Due'} {dayhm(j.dueAt)}</span>}
       {j.waiting > 0 && <span className="phWaiting">{count(j.waiting)} not sent yet</span>}
