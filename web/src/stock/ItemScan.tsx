@@ -92,7 +92,8 @@ export function Basket({ api, rows, setRows, onJob, onUnknown, stockIn, placehol
     change((rs) => {
       const row = rs.find((r) => r.item.id === item.id);
       if (!row) return [...rs, { item, qty: '1', serials: [], warranty: item.warranty_months?.toString() ?? '' }];
-      return item.serialised ? rs : rs.map((r) => (r === row ? { ...r, qty: String((Number(r.qty.replace(',', '.')) || 0) + 1) } : r));
+      // The amount on the supplier's invoice is already filled in, so scanning the item only confirms it.
+      return item.serialised || row.expected !== undefined ? rs : rs.map((r) => (r === row ? { ...r, qty: String((Number(r.qty.replace(',', '.')) || 0) + 1) } : r));
     });
     setMsg(item.serialised ? `${item.name}: now scan the serial number.` : item.name);
   };

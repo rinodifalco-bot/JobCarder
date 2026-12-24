@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import { DropInput } from '../components/Dropdown';
 import { uuid } from '../uuid';
-import { fullDay, rowQty, rowsProblem, toNumber, toReceived, units, WarrantySelect, type Api, type Choices, type Item, type Row, type Scan, type StockIn } from './common';
+import { fullDay, rowQty, rowsProblem, toNumber, toReceived, units, WarrantySelect, type Api, type Choices, type Item, type ReadInvoice, type ReadLine, type Row, type Scan, type StockIn } from './common';
 import { AddInvoicePhotos, InvoicePhoto } from './InvoicePhotos';
 import { Basket, ItemScan, SerialList } from './ItemScan';
 import { Labels } from './Labels';
 
 /** A barcode nobody knows: link it to an item, or add the item. Without a code, the new item gets a barcode of ours. */
-export function NewItem({ api, code, onDone, onCancel }: { api: Api; code: string | null; onDone: (i: Item) => void; onCancel: () => void }) {
+export function NewItem({ api, code, name = '', onDone, onCancel }: { api: Api; code: string | null; name?: string; onDone: (i: Item) => void; onCancel: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
-  const [f, setF] = useState({ name: '', unit: '', shelf: '', serialised: false });
+  const [f, setF] = useState({ name, unit: '', shelf: '', serialised: false });
   const [err, setErr] = useState('');
   useEffect(() => { api<Item[]>('GET', '/api/stock/items').then(setItems, () => {}); document.getElementById('nin')?.focus(); }, []);
   const known = items.find((i) => i.name.toLowerCase() === f.name.trim().toLowerCase());
@@ -23,7 +23,7 @@ export function NewItem({ api, code, onDone, onCancel }: { api: Api; code: strin
         onDone(await api<Item>('GET', `/api/stock/items/${id}`));
       } catch (x) { setErr((x as Error).message); }
     }}>
-      <h3>{code ? `${code} is new. Which item is it?` : 'New item without a barcode'}</h3>
+      <h3>{code ? `${code} is new. Which item is it?` : name ? 'Which item is it?' : 'New item without a barcode'}</h3>
       <label htmlFor="nin">Item</label>
       <DropInput id="nin" required value={f.name} onChange={(v) => setF({ ...f, name: v })} placeholder="Pick an item, or type the name of a new one" options={items.map((i) => ({ value: i.name, hint: i.code }))} />
       {f.name.trim() && !known && <>
@@ -40,7 +40,7 @@ export function NewItem({ api, code, onDone, onCancel }: { api: Api; code: strin
 }
 
 const DRAFT = 'jobcarder.receiving';
-interface Draft { id: string; rows: Row[]; f: { supplier: string; reference: string; invoiceDate: string; note: string }; photos: string[] }
+interface Draft { id: string; rows: Row[]; f: { supplier: string; reference: string; invoiceDate: string; note: string }; photos: string[]; /** Lines of the invoice that are not matched with an item yet. */ todo?: ReadLine[] }
 const empty = (): Draft => ({ id: uuid(), rows: [], f: { supplier: '', reference: '', invoiceDate: '', note: '' }, photos: [] });
 const saved = (): Draft | null => { try { return JSON.parse(localStorage.getItem(DRAFT) ?? 'null'); } catch { return null; } };
 
@@ -57,7 +57,12 @@ export function Receive({ api, token }: { api: Api; token: string | null }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const { f, rows, photos } = d;
+  const { f, rows, photos, todo = [] } = d;
+  const [reader, setReader] = useState(false);
+  const [reading, setReading] = useState('');
+  const [which, setWhich] = useState<ReadLine | null>(null);
+  const [chosen, setChosen] = useState(0); // the scan box fetches the items again, as one may be new
+  useEffect(() => { api<{ on: boolean }>('GET', '/api/stock/read-invoice').then((r) => setReader(r.on), () => {}); }, []);
   const set = (p: Partial<Draft['f']>) => { setMsg(''); setD((x) => ({ ...x, f: { ...x.f, ...p } })); };
   useEffect(() => { api<Choices>('GET', '/api/stock/choices').then(setChoices, (e) => setErr(e.message)); }, []);
   useEffect(() => {
@@ -67,21 +72,54 @@ export function Receive({ api, token }: { api: Api; token: string | null }) {
   const supplierId = choices?.suppliers.find((s) => s.name.toLowerCase() === f.supplier.trim().toLowerCase())?.id ?? null;
 
   /** The same invoice twice usually means the goods are being added twice. */
-  const checkBefore = async () => {
+  const checkBefore = async (reference = '', from = '') => {
     setBefore('');
-    const [no, supplier] = [f.reference.trim().toLowerCase(), f.supplier.trim().toLowerCase()];
+    const [no, supplier] = [(f.reference || reference).trim().toLowerCase(), (f.supplier || from).trim().toLowerCase()];
     if (!no) return;
     const same = (await api<StockIn[]>('GET', `/api/stock/ins?q=${encodeURIComponent(no)}`).catch(() => [])).find((i) => i.reference?.toLowerCase() === no && (i.supplier_name ?? '').toLowerCase() === supplier);
     if (same) setBefore(`Invoice ${same.reference} was already received on ${fullDay(same.received_at)} (${same.ref_no}). Only carry on if these are different goods.`);
   };
   const add = (i: Item) => setD((x) => (x.rows.some((r) => r.item.id === i.id) ? x : { ...x, rows: [...x.rows, { item: i, qty: i.serialised ? '' : '1', serials: [], warranty: i.warranty_months?.toString() ?? '' }] }));
+  const fromInvoice = (x: Draft, i: Item, l: ReadLine): Draft => {
+    const has = x.rows.find((r) => r.item.id === i.id);
+    const expected = (has?.expected ?? 0) + l.qty; // the same item can be on two lines
+    const known = { invoiceName: l.name, expected };
+    const warranty = (l.warrantyMonths ?? i.warranty_months)?.toString() ?? '';
+    return {
+      ...x, todo: x.todo?.filter((t) => t !== l),
+      // What was already scanned or typed stays. Without a serial number to scan, the amount on the invoice is filled in to be checked.
+      rows: has ? x.rows.map((r) => (r === has ? { ...r, ...known, qty: r.expected !== undefined && toNumber(r.qty) === r.expected ? String(expected) : r.qty, warranty: r.warranty || warranty } : r))
+        : [...x.rows, { item: i, qty: i.serialised ? '' : String(l.qty), serials: [], warranty, ...known }],
+    };
+  };
+  const readInvoice = async () => {
+    if (sending) return setErr('A photo is not with the office yet. Wait for it, or try it again.');
+    setErr(''); setMsg(''); setReading('Reading the invoice. This can take up to a minute…');
+    const draft = d.id;
+    try {
+      const r = await api<ReadInvoice>('POST', '/api/stock/read-invoice', { inId: draft });
+      const items = new Map((await api<Item[]>('GET', '/api/stock/items')).map((i) => [i.id, i]));
+      setD((x) => {
+        if (x.id !== draft) return x;
+        // Reading again starts the list again, but keeps what was scanned.
+        let next: Draft = {
+          ...x, todo: r.lines.filter((l) => !l.partId || !items.has(l.partId)), rows: x.rows.map((y) => ({ ...y, expected: undefined })),
+          f: { ...x.f, supplier: x.f.supplier || (r.supplier ?? ''), reference: x.f.reference || (r.reference ?? ''), invoiceDate: x.f.invoiceDate || (r.invoiceDate ?? '') },
+        };
+        for (const l of r.lines) { const i = l.partId && items.get(l.partId); if (i) next = fromInvoice(next, i, l); }
+        return next;
+      });
+      setReading(r.lines.length ? 'The invoice is filled in. Check the supplier, number and date against the photo, and the amounts against the goods.' : 'No goods were found on it. Fill them in below.');
+      checkBefore(r.reference ?? undefined, r.supplier ?? undefined);
+    } catch (e) { setReading(''); setErr((e as Error).message); }
+  };
   const removePhoto = async (p: string) => {
     setErr('');
     try { await api('DELETE', `/api/stock/photos/${p}`); setD((x) => ({ ...x, photos: x.photos.filter((y) => y !== p) })); } catch (e) { setErr((e as Error).message); }
   };
-  const clear = () => { setD(empty()); setResumed(false); setBefore(''); setErr(''); };
+  const clear = () => { setD(empty()); setResumed(false); setBefore(''); setErr(''); setReading(''); setWhich(null); };
   const save = async () => {
-    const problem = sending ? 'A photo is not with the office yet. Wait for it, or try it again.' : rowsProblem(rows);
+    const problem = todo.length ? 'Some lines of the invoice still have no item. Choose the item, or press Not stock.' : sending ? 'A photo is not with the office yet. Wait for it, or try it again.' : rowsProblem(rows);
     if (problem || busy) return setErr(problem);
     setBusy(true); setErr('');
     try {
@@ -101,10 +139,13 @@ export function Receive({ api, token }: { api: Api; token: string | null }) {
           <h2>1. The supplier's invoice</h2>
           <AddInvoicePhotos inId={d.id} token={token} onBusy={setSending} onAdded={(p) => { setMsg(''); setD((x) => ({ ...x, photos: [...x.photos, p] })); }} />
           {photos.length > 0 && <div className="photos">{photos.map((p) => <div key={p}><InvoicePhoto id={p} token={token} /><button type="button" className="sm" onClick={() => removePhoto(p)}>Remove</button></div>)}</div>}
+          {reader && photos.length > 0 && <div className="readInv"><button type="button" className="pri" disabled={reading.startsWith('Reading')} onClick={readInvoice}>Read the invoice for me</button>
+            <span className="mute small">Sends the photos to Anthropic, the company behind Claude.</span></div>}
+          {reading && <p role="status">{reading}</p>}
           <label htmlFor="rsu">Supplier</label>
           <DropInput id="rsu" value={f.supplier} onChange={(v) => set({ supplier: v })} placeholder="Choose or type a supplier" options={(choices?.suppliers ?? []).map((s) => s.name)} />
           <div className="grid2">
-            <div><label htmlFor="rre">Invoice number</label><input id="rre" autoComplete="off" value={f.reference} onChange={(e) => set({ reference: e.target.value })} onBlur={checkBefore} /></div>
+            <div><label htmlFor="rre">Invoice number</label><input id="rre" autoComplete="off" value={f.reference} onChange={(e) => set({ reference: e.target.value })} onBlur={() => checkBefore()} /></div>
             <div><label htmlFor="rda">Invoice date</label><input id="rda" type="date" value={f.invoiceDate} onChange={(e) => set({ invoiceDate: e.target.value })} /></div>
           </div>
           {before && <p className="alert amber" role="alert">{before}</p>}
@@ -112,13 +153,21 @@ export function Receive({ api, token }: { api: Api; token: string | null }) {
         </section>
         <section>
           <h2>2. What came on it?</h2>
-          <Basket api={api} stockIn rows={rows} setRows={(u) => { setMsg(''); setD((x) => ({ ...x, rows: u(x.rows) })); }} placeholder="Scan a barcode, or type a name"
+          {todo.length > 0 && <div className="panel">
+            <h3>On the invoice, but which item is it?</h3>
+            <p className="small">Choose once. The next invoice from this supplier is matched by itself.</p>
+            <ul className="basket">{todo.map((l, n) => <li key={`${l.name} ${n}`}><div className="grow"><b>{l.qty} × {l.name}</b>
+              {which === l && <NewItem api={api} code={null} name={l.name} onCancel={() => setWhich(null)} onDone={(i) => { setWhich(null); setChosen((c) => c + 1); setD((x) => fromInvoice(x, i, l)); }} />}</div>
+              {which !== l && <span className="todoBtns"><button type="button" className="sm" onClick={() => setWhich(l)}>Choose item</button> <button type="button" className="sm" onClick={() => setD((x) => ({ ...x, todo: x.todo?.filter((t) => t !== l) }))}>Not stock</button></span>}</li>)}</ul>
+          </div>}
+          <Basket api={api} stockIn focusKey={chosen} rows={rows} setRows={(u) => { setMsg(''); setD((x) => ({ ...x, rows: u(x.rows) })); }} placeholder="Scan a barcode, or type a name"
             onUnknown={(code, done) => <NewItem key={code} api={api} code={code} onCancel={done} onDone={(i) => { add(i); done(); }} />}
-            more={(r, setRow) => (
+            more={(r, setRow) => (<>
+              {r.expected !== undefined && <span className={(rowQty(r) || 0) === r.expected ? 'small' : 'why amber'}>The invoice says {units(r.expected, r.item.unit)}{r.item.serialised && `, ${r.serials.length} scanned`} <span className="mute small">({r.invoiceName})</span></span>}
               <div className="grid2 inMore">
                 <div><label htmlFor={`w${r.item.id}`}>Warranty</label><WarrantySelect id={`w${r.item.id}`} value={r.warranty ?? ''} onChange={(warranty) => setRow({ warranty })} /></div>
                 <div><label htmlFor={`n${r.item.id}`}>Special notes</label><input id={`n${r.item.id}`} autoComplete="off" value={r.note ?? ''} onChange={(e) => setRow({ note: e.target.value })} /></div>
-              </div>
+              </div></>
             )} />
           {err && <p className="err" role="alert">{err}</p>}
           <div className="actions"><button className="pri big" disabled={busy} onClick={save}>Add to stock</button></div>

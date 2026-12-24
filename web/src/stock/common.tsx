@@ -20,7 +20,7 @@ export interface Out {
   lines: { id: string; partId: string; name: string; unit: string | null; qty: number; returned: number; serials: string[] }[];
 }
 /** One item on a list being filled in. */
-export interface Row { item: Item; qty: string; serials: string[]; /** Goods coming in: months of warranty ('' = not known) and special notes. */ warranty?: string; note?: string }
+export interface Row { item: Item; qty: string; serials: string[]; /** Goods coming in: months of warranty ('' = not known) and special notes. */ warranty?: string; note?: string; /** When the invoice was read: what it calls this item, and how many it says. */ invoiceName?: string; expected?: number }
 
 /** Something received from a supplier. */
 export interface StockIn {
@@ -53,7 +53,10 @@ export const toNumber = (s: string) => (s.trim() === '' ? NaN : Number(s.replace
 export const units = (n: number, unit: string | null | undefined) => `${n}${unit && unit !== 'each' ? ` ${unit}` : ''}`;
 export const rowQty = (r: Row) => (r.item.serialised ? r.serials.length : toNumber(r.qty));
 export const toLines = (rows: Row[]) => rows.map((r) => (r.item.serialised ? { partId: r.item.id, serials: r.serials } : { partId: r.item.id, qty: toNumber(r.qty) }));
-export const toReceived = (rows: Row[]) => toLines(rows).map((l, n) => ({ ...l, warrantyMonths: rows[n].warranty ? Number(rows[n].warranty) : null, note: rows[n].note ?? '' }));
+export const toReceived = (rows: Row[]) => toLines(rows).map((l, n) => ({ ...l, warrantyMonths: rows[n].warranty ? Number(rows[n].warranty) : null, note: rows[n].note ?? '', invoiceName: rows[n].invoiceName }));
+/** A supplier invoice as it was read from the photos. */
+export interface ReadLine { name: string; qty: number; partId: string | null; warrantyMonths: number | null }
+export interface ReadInvoice { supplier: string | null; reference: string | null; invoiceDate: string | null; lines: ReadLine[] }
 /** What still has to be filled in before a list can be saved. */
 export const rowsProblem = (rows: Row[]) => {
   if (!rows.length) return 'Scan at least one item.';

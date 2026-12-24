@@ -12,7 +12,7 @@ process.env.NODE_ENV = 'test';
 const BASE = process.env.TEST_DATABASE_BASE ?? 'postgres://postgres:postgres@localhost:5432';
 
 /** A fresh database + app per test file. */
-export async function setup(cfg: { googleMapsKey?: string } = {}) {
+export async function setup(cfg: { googleMapsKey?: string; anthropicKey?: string } = {}) {
   const name = `jobcarder_t_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   const admin = new pg.Client({ connectionString: `${BASE}/postgres` });
   await admin.connect();

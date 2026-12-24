@@ -6,6 +6,7 @@ import { tx, type Db, type Q } from './db.js';
 import { addEvent, addOfficeParts, HttpError, lockCard, touch, type Actor } from './jobs.js';
 import { takeOffNote } from './deliveries.js';
 import { Day, Warranty } from './invoices.js';
+import { rememberName } from './reader.js';
 import type { Guards } from './perms.js';
 
 const out = { entity: 'stock_out', table: 'stock_outs', labelCol: 'ref_no' };
@@ -131,7 +132,8 @@ async function count(q: Q, actor: Actor, partId: string, b: z.infer<typeof Count
 
 const Receive = z.object({
   id: z.string().uuid(), supplierId: z.string().uuid().nullish(), supplierName: Text(200), reference: Text(100), invoiceDate: Day, note: Text(500),
-  lines: z.array(Line.extend({ warrantyMonths: Warranty, note: Text(500) })).min(1).max(200),
+  /** invoiceName: what the supplier's invoice calls it, when the invoice was read automatically. */
+  lines: z.array(Line.extend({ warrantyMonths: Warranty, note: Text(500), invoiceName: Text(200) })).min(1).max(200),
 });
 
 async function receive(q: Q, actor: Actor, b: z.infer<typeof Receive>) {
@@ -151,7 +153,8 @@ async function receive(q: Q, actor: Actor, b: z.infer<typeof Receive>) {
         await q.query('UPDATE stock_serials SET in_id = $3 WHERE part_id = $1 AND serial = ANY($2)', [part.id, serials, b.id]);
       }
       await move(q, actor, { partId: part.id, kind: 'receive', qty, serials, inId: b.id });
-      const { warrantyMonths = null, note } = b.lines[n];
+      const { warrantyMonths = null, note, invoiceName } = b.lines[n];
+      if (invoiceName) await rememberName(q, supplier?.name ?? b.supplierName, invoiceName, part.id);
       await q.query('INSERT INTO stock_in_lines (in_id, part_id, qty, serials, warranty_months, note) VALUES ($1,$2,$3,$4,$5,$6)', [b.id, part.id, qty, serials, warrantyMonths, note]);
       if (warrantyMonths !== null) await q.query('UPDATE parts SET warranty_months = $2 WHERE id = $1', [part.id, warrantyMonths]);
     }

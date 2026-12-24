@@ -1,7 +1,8 @@
 # Running JobCarder on your own server
 
 JobCarder runs as four small containers on one Linux server: the app, PostgreSQL, Caddy (HTTPS) and a backup job.
-Nothing depends on an outside cloud service. Looking up addresses on Google is optional.
+Nothing depends on an outside cloud service. Looking up addresses on Google and reading
+supplier invoices automatically are optional.
 
 ## What you need
 
@@ -65,6 +66,28 @@ buttons on the phone.
 
 The key stays on the server. Google gets what is typed in the lookup box, nothing about jobs or customers. The server needs to
 reach `places.googleapis.com`. If Google can't be reached, the address can still be typed.
+
+## Reading supplier invoices automatically (optional)
+
+Without this, the supplier, invoice number, date and goods are typed or scanned by hand. Everything else works the same.
+
+1. Go to <https://platform.claude.com>, make an account for the business and buy some credit. This is separate from a Claude
+   subscription. Set a monthly spend limit there.
+2. Under **API keys** create a key.
+3. On the server, in the `jobcarder` folder, put the key in `.env`, with your own key after the `=`:
+
+   ```bash
+   sed -i '/^ANTHROPIC_API_KEY=/d' .env && echo 'ANTHROPIC_API_KEY=your-key' >> .env
+   ```
+
+4. Restart with `docker compose up -d`, or on a test install `sudo docker compose -f docker-compose.lan.yml up -d`.
+
+**Cost:** an estimate is 5 to 7 US cents for an invoice of one page, at the December 2026 prices of Claude Opus 5.6. See
+[Anthropic's prices](https://claude.com/pricing). Nothing is sent or charged until someone presses **Read the invoice for me**.
+
+**What is sent:** only the photos of that invoice, so also the prices and names printed on it. Anthropic keeps them for up to 30
+days. JobCarder's own lists of suppliers and items stay on the server. If the model declines a photo, another Claude model
+is asked automatically. The key stays on the server, which needs to reach `api.anthropic.com`.
 
 ## Backups
 

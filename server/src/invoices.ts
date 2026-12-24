@@ -32,7 +32,7 @@ const EditIn = z.object({
   lines: z.array(z.object({ id: z.string().uuid(), warrantyMonths: Warranty, note: Text(500) })).max(200),
 });
 
-export function registerInvoices(app: FastifyInstance, db: Db, dataDir: string, { crew, can, canAny }: Guards) {
+export function registerInvoices(app: FastifyInstance, db: Db, dataDir: string, { crew, office, can, canAny }: Guards) {
   const manage = can('stock.manage');
   const seeInvoices = canAny(...SEES_INVOICES);
 
@@ -103,6 +103,21 @@ export function registerInvoices(app: FastifyInstance, db: Db, dataDir: string, 
       )
     ).rows[0] : null;
     return { ins: ins.rows, out: out ?? null };
+  });
+
+  /** At booking-in: did this one come from us, and does the supplier's warranty still run? */
+  app.get('/api/stock/serials/:serial', { preHandler: office }, async (req) => {
+    const { serial } = z.object({ serial: z.string().trim().min(1).max(100).transform((s) => s.toUpperCase()) }).parse(req.params);
+    return (
+      await db.query(
+        `SELECT p.name, s.status, i.supplier_name, i.reference, i.invoice_date::text AS invoice_date, i.received_at, l.warranty_months, ${UNTIL} AS warranty_until, l.note,
+                o.ref_no, o.destination, o.company_id, o.customer_name, o.quote_no, o.file_no, o.invoice_no, o.taken_at, j.job_no, f.name AS for_name
+         FROM stock_serials s JOIN parts p ON p.id = s.part_id LEFT JOIN stock_ins i ON i.id = s.in_id LEFT JOIN stock_in_lines l ON l.in_id = s.in_id AND l.part_id = s.part_id
+         LEFT JOIN stock_out_lines x ON x.id = s.out_line_id AND s.status = 'out' LEFT JOIN stock_outs o ON o.id = x.out_id LEFT JOIN job_cards j ON j.id = o.job_id LEFT JOIN users f ON f.id = o.for_user
+         WHERE s.serial = $1 ORDER BY (s.status = 'out') DESC, s.updated_at DESC LIMIT 5`,
+        [serial],
+      )
+    ).rows;
   });
 
   // ---------- photos ----------
