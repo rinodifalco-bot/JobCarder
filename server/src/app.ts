@@ -21,6 +21,7 @@ import { registerBible } from './bible.js';
 import { registerBench } from './bench.js';
 import { cancelOpenDeliveries, ITEM_PHOTOS, registerDeliveries } from './deliveries.js';
 import { registerStock } from './stock.js';
+import { registerInvoices } from './invoices.js';
 import { registerAudit, writeAudit } from './audit.js';
 import { ALL_PERMISSIONS, effective, PERMISSIONS, PRESETS, type Guards, type Permission } from './perms.js';
 
@@ -432,6 +433,7 @@ export async function buildApp(db: Db, cfg: Config) {
   await registerBench(app, db, guards);
   await registerDeliveries(app, db, guards);
   await registerStock(app, db, guards);
+  registerInvoices(app, db, cfg.dataDir, guards);
   registerUpdates(app, db, guards);
   registerAddress(app, cfg, guards);
 

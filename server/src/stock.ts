@@ -5,6 +5,7 @@ import { addAuditRules } from './audit.js';
 import { tx, type Db, type Q } from './db.js';
 import { addEvent, addOfficeParts, HttpError, lockCard, touch, type Actor } from './jobs.js';
 import { takeOffNote } from './deliveries.js';
+import { Day, Warranty } from './invoices.js';
 import type { Guards } from './perms.js';
 
 const out = { entity: 'stock_out', table: 'stock_outs', labelCol: 'ref_no' };
@@ -36,7 +37,7 @@ type Line = z.infer<typeof Line>;
 
 const ON_HAND = `(SELECT COALESCE(sum(m.qty), 0)::float FROM stock_moves m WHERE m.part_id = p.id)`;
 const COUNTED_AT = `(SELECT max(m.at) FROM stock_moves m WHERE m.part_id = p.id AND m.kind = 'count')`;
-const ITEM_COLS = `p.id, p.code, p.name, p.category, p.unit, p.active, p.shelf, p.min_qty::float AS min_qty, p.serialised, ${ON_HAND} AS on_hand, ${COUNTED_AT} AS counted_at,
+const ITEM_COLS = `p.id, p.code, p.name, p.category, p.unit, p.active, p.shelf, p.min_qty::float AS min_qty, p.serialised, p.warranty_months, ${ON_HAND} AS on_hand, ${COUNTED_AT} AS counted_at,
   (SELECT COALESCE(json_agg(json_build_object('code', b.code, 'own', b.own) ORDER BY b.own, b.created_at), '[]') FROM part_barcodes b WHERE b.part_id = p.id) AS barcodes`;
 
 const LABEL: Record<string, string> = { job: 'a job', sale: 'a sale', vehicle: 'a vehicle', office: 'office use' };
@@ -128,24 +129,31 @@ async function count(q: Q, actor: Actor, partId: string, b: z.infer<typeof Count
   return { onHand: counted, was: onHand };
 }
 
-const Receive = z.object({ id: z.string().uuid(), supplierId: z.string().uuid().nullish(), supplierName: Text(200), reference: Text(100), note: Text(500), lines: z.array(Line).min(1).max(200) });
+const Receive = z.object({
+  id: z.string().uuid(), supplierId: z.string().uuid().nullish(), supplierName: Text(200), reference: Text(100), invoiceDate: Day, note: Text(500),
+  lines: z.array(Line.extend({ warrantyMonths: Warranty, note: Text(500) })).min(1).max(200),
+});
 
 async function receive(q: Q, actor: Actor, b: z.infer<typeof Receive>) {
   const supplier = b.supplierId ? (await q.query('SELECT name FROM suppliers WHERE id = $1', [b.supplierId])).rows[0] : null;
   if (b.supplierId && !supplier) throw new HttpError(400, 'Unknown supplier');
-  const saved = await q.query('INSERT INTO stock_ins (id, supplier_id, supplier_name, reference, note, received_by) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING RETURNING ref_no', [
-    b.id, b.supplierId ?? null, supplier?.name ?? b.supplierName, b.reference, b.note, actor.id,
+  const saved = await q.query('INSERT INTO stock_ins (id, supplier_id, supplier_name, reference, note, received_by, invoice_date) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING RETURNING ref_no', [
+    b.id, b.supplierId ?? null, supplier?.name ?? b.supplierName, b.reference, b.note, actor.id, b.invoiceDate ?? null,
   ]);
   if (saved.rowCount) {
-    for (const { part, qty, serials } of await lockItems(q, b.lines)) {
+    for (const [n, { part, qty, serials }] of (await lockItems(q, b.lines)).entries()) {
       if (serials) {
         const known = await serialRows(q, part.id, serials);
         const there = known.find((k) => k.status === 'in');
         if (there) throw new HttpError(400, `${part.name} ${there.serial} is already in stock`);
         refuseOut(part.name, known);
         await setSerials(q, part.id, serials, 'in');
+        await q.query('UPDATE stock_serials SET in_id = $3 WHERE part_id = $1 AND serial = ANY($2)', [part.id, serials, b.id]);
       }
       await move(q, actor, { partId: part.id, kind: 'receive', qty, serials, inId: b.id });
+      const { warrantyMonths = null, note } = b.lines[n];
+      await q.query('INSERT INTO stock_in_lines (in_id, part_id, qty, serials, warranty_months, note) VALUES ($1,$2,$3,$4,$5,$6)', [b.id, part.id, qty, serials, warrantyMonths, note]);
+      if (warrantyMonths !== null) await q.query('UPDATE parts SET warranty_months = $2 WHERE id = $1', [part.id, warrantyMonths]);
     }
   }
   return (await q.query('SELECT id, ref_no AS "refNo" FROM stock_ins WHERE id = $1', [b.id])).rows[0];

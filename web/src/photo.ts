@@ -1,7 +1,7 @@
-/** Shrink a photo to at most 1600 px on its long side (phone photos are 4-12 MB), with an optional line of text stamped along the bottom. */
-export async function shrinkPhoto(file: Blob, stamp?: string): Promise<Blob> {
+/** Shrink a photo to at most 1600 px (or `max`) on its long side (phone photos are 4-12 MB), with an optional line of text stamped along the bottom. */
+export async function shrinkPhoto(file: Blob, stamp?: string, max = 1600): Promise<Blob> {
   const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * scale);
   c.height = Math.round(bmp.height * scale);

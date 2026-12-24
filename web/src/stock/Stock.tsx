@@ -7,6 +7,8 @@ import { usePoll } from '../usePoll';
 import { BringBack } from './BringBack';
 import { CountIn, Receive } from './ComeIn';
 import { stillOut, toNumber, units, where, type Item, type Out } from './common';
+import { Find, OriginOf, seesInvoices } from './Find';
+import { Invoices } from './Invoices';
 import { Labels } from './Labels';
 import { TakeOut } from './TakeOut';
 
@@ -17,8 +19,10 @@ export function Stock({ page, co }: { page: string; co: CompanyFilter }) {
   if (page === 'pod') return <Taken key="pod" co={co} first="nopod" />;
   if (page === 'out') return <main className="pad"><h1>Take out of the storeroom</h1><TakeOut api={api} /></main>;
   if (page === 'back') return <main className="pad"><h1>Bring back to the storeroom</h1><BringBack api={api} /></main>;
-  if (page === 'receive' && manage) return <main className="pad"><h1>Receive stock</h1><Receive api={api} /></main>;
+  if (page === 'receive' && manage) return <main className="pad"><h1>Receive stock</h1><Receive api={api} token={token.get()} /></main>;
   if (page === 'count' && manage) return <main className="pad"><h1 className="noprint">Count in</h1><CountIn api={api} token={token.get()} /></main>;
+  if (page === 'find') return <main className="pad"><h1>Find an item</h1><Find api={api} token={token.get()} /></main>;
+  if (page === 'invoices' && seesInvoices()) return <Invoices />;
   return <List manage={manage} />;
 }
 
@@ -92,6 +96,8 @@ function Detail({ id, manage, onChange, onLabel }: { id: string; manage: boolean
       {d.serialised && here.length !== d.on_hand && <p className="why amber">{here.length} serial numbers are recorded. Count this item again to put that right.</p>}
       {here.length > 0 && <p className="small">Serial numbers in stock: {here.map((s) => s.serial).join(', ')}</p>}
       {missing.length > 0 && <p className="why red">Not found at the last count: {missing.map((s) => s.serial).join(', ')}</p>}
+
+      <OriginOf api={api} token={token.get()} id={id} serialised={d.serialised} />
 
       <h3>Barcodes</h3>
       <ul className="plain">{d.barcodes.map((b) => <li key={b.code} className="row2"><span>{b.code} <span className="mute small">{b.own ? 'printed by us' : "the maker's"}</span></span>
