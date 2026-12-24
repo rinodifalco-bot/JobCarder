@@ -448,3 +448,5 @@ dialog.invoiceView { max-height: 96vh; overflow: auto; }
 .label.stock svg { flex: 1; min-height: 0; width: calc(100% - 4mm); margin: 0 2mm; }
 @media screen { .label.stock.copy { display: none; } }
 @media print { .label.stock { margin: 0; break-after: page; } .bench:has(.stockLabels) { padding: 0; min-height: 0; } .countIn > p { display: none; } }
+.readInv { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 10px 0; }
+.todoBtns { display: flex; flex-direction: column; gap: 6px; }

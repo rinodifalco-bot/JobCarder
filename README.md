@@ -111,7 +111,9 @@ LAN Link and Go Connect share one storeroom. Each item taken out is marked for o
    marked for serial numbers are scanned one by one.
 4. **Receive**, on a phone or at the storeroom computer (Stock menu): photograph the supplier's invoice, fill in the supplier,
    number and date, then scan what came on it. Each item gets its warranty and special notes. What was filled in stays on the
-   phone until it is saved.
+   phone until it is saved. **Read the invoice for me** fills it in from the photos to be checked, when that is
+   [switched on](docs/SELF-HOSTING.md#reading-supplier-invoices-automatically-optional). An item it doesn't know is chosen once; the next invoice from
+   that supplier is then matched by itself.
 5. **Take out:** scan the items, then choose a job, a sale (customer and a quote or file number), a technician's vehicle or
    office use. Items for a job go onto its job card and costing, so don't add them there again by hand.
 6. **Bring back:** scan the item or search. Items for a job come off the job card again.
@@ -124,6 +126,8 @@ LAN Link and Go Connect share one storeroom. Each item taken out is marked for o
 9. **Find an item** (Stock menu, the storeroom computer, and the technicians' phones): scan a barcode or serial number to see its
    supplier invoice, warranty, notes, and where it went. **Supplier invoices** lists everything received, and is where mistakes are
    corrected. Invoice photos show what was paid, so only people with a stock or accounts permission see them.
+10. **Warranty check when booking in:** scan or type the serial number first. JobCarder shows whether we supplied the item, to whom,
+    and whether the supplier's warranty still runs, and fills in the item and warranty fields to be checked.
 
 A hand scanner that types like a keyboard (USB or Bluetooth) works without setup. A phone or tablet reads barcodes with its
 camera: live over HTTPS, or by taking a photo of the barcode on a test install without HTTPS. Taking more than the books show is allowed,

@@ -9,6 +9,8 @@ export interface Config {
   publicUrl: string;
   /** For looking up addresses. Optional. */
   googleMapsKey?: string;
+  /** For reading photos of supplier invoices. Optional. */
+  anthropicKey?: string;
 }
 
 export function loadConfig(env = process.env): Config {
@@ -24,5 +26,6 @@ export function loadConfig(env = process.env): Config {
     webDir: env.WEB_DIR ? path.resolve(env.WEB_DIR) : null,
     publicUrl: env.PUBLIC_URL ?? 'http://localhost:8080',
     googleMapsKey: env.GOOGLE_MAPS_API_KEY?.trim() || undefined,
+    anthropicKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
   };
 }

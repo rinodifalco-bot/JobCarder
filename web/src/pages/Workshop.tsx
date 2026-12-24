@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api, can, uploadPhoto } from '../api';
 import { PhotoButtons } from '../components/PhotoButtons';
 import { Combo, MultiCombo, TextPick, useLists, useModels, Warranty } from '../components/Pick';
+import { CameraScan } from '../stock/Camera';
+import { SerialCheck, type Known } from '../stock/SerialCheck';
 import type { CompanyFilter } from '../App';
 import { companyShort, dayhm, isoToLocal, localToIso } from '../format';
 import { usePoll } from '../usePoll';
@@ -105,6 +107,17 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
     const c = customers.find((x) => x.name === name);
     setF(c ? { ...f, customerName: c.name, customerId: c.id, contactName: c.contact_name ?? f.contactName, contactPhone: c.phone ?? f.contactPhone, contactEmail: c.email ?? f.contactEmail } : { ...f, customerName: name, customerId: null });
   };
+  // What the serial number told us is filled in, unless somebody already filled in something else.
+  const filled = useRef<Known>({ name: '', underWarranty: null, warrantyNotes: '' });
+  const known = (k: Known | null) => {
+    const was = filled.current;
+    const now = filled.current = k ?? { name: '', underWarranty: null, warrantyNotes: '' };
+    setF((x) => ({
+      ...x,
+      ...(!x.itemDescription || x.itemDescription === was.name ? { itemDescription: now.name } : {}),
+      ...(x.underWarranty === was.underWarranty && x.warrantyNotes === was.warrantyNotes ? { underWarranty: now.underWarranty, warrantyNotes: now.warrantyNotes } : {}),
+    }));
+  };
   return (
     <dialog ref={dlg} onClose={onClose} className="form">
       <form onSubmit={async (e) => {
@@ -128,6 +141,10 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
         } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
       }}>
         <h2>Book in an item</h2>
+        <label htmlFor="bsn">Serial number</label><input id="bsn" autoComplete="off" placeholder="Scan or type it to check the warranty" value={f.itemSerial} onChange={set('itemSerial')}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); /* a hand scanner ends with Enter */ }} />
+        <CameraScan onCode={(c) => setF((x) => ({ ...x, itemSerial: c }))} onLive={() => {}} />
+        <SerialCheck serial={f.itemSerial} onKnown={known} />
         <div className="grid2">
           <div><label htmlFor="bco">Company</label><select id="bco" value={f.companyId} onChange={(e) => setF({ ...f, companyId: e.target.value, customerId: null })}>
             <option value="lanlink">LAN Link Networking</option><option value="goconnect">Go Connect Communications</option></select></div>
@@ -139,7 +156,6 @@ function BookIn({ defaultCompany, onClose, onSaved }: { defaultCompany: string; 
           <Combo id="bid" label="Item" placeholder="Laptop, router, NVR…" value={f.itemDescription} onChange={(v) => setF({ ...f, itemDescription: v })} options={L.item_type ?? []} required />
           <Combo id="bmk" label="Make" value={f.itemMake} onChange={(v) => setF({ ...f, itemMake: v })} options={L.item_make ?? []} />
           <Combo id="bmd" label="Model" value={f.itemModel} onChange={(v) => setF({ ...f, itemModel: v })} options={models} />
-          <div><label htmlFor="bsn">Serial number</label><input id="bsn" value={f.itemSerial} onChange={set('itemSerial')} /></div>
           <div><label htmlFor="bpw">Password (if given)</label><input id="bpw" autoComplete="off" value={f.itemPassword} onChange={set('itemPassword')} /></div>
           <div><label htmlFor="bdu">Promised by</label><input id="bdu" type="datetime-local" value={f.dueAt} onChange={set('dueAt')} /></div>
         </div>

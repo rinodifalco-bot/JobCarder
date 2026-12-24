@@ -93,3 +93,18 @@ test('photos: only for people who may see prices, and fixed once the receipt is 
   const status = async (who: string, url: string) => (await h.call(who, 'GET', url)).status;
   assert.deepEqual([await status('sales', `/api/stock/photos/${b}`), await status('thabo', `/api/stock/photos/${b}`), await status('viewer', `/api/stock/photos/${b}`), await status('viewer', '/api/stock/ins'), await status('admin', `/api/stock/photos/${a}`)], [200, 403, 403, 403, 404]);
 });
+
+test('booking-in: a serial number tells whether we sold it and whether the warranty still runs', async () => {
+  const check = async (s: string, who = 'sales') => h.call(who, 'GET', `/api/stock/serials/${s}`);
+  await receive([{ partId: router, serials: ['BK1', 'BK2'], warrantyMonths: 24, note: 'Swap at the counter' }], { reference: 'INV-90', invoiceDate: '2026-11-30' });
+  const sale = await ok('sales', 'POST', '/api/stock/outs', { id: randomUUID(), destination: 'sale', companyId: 'goconnect', customerName: 'Vineyard', quoteNo: 'Q-90', lines: [{ partId: router, serials: ['BK1'] }] });
+  const [sold] = (await check('bk1')).body;
+  assert.deepEqual([sold.name, sold.status, sold.ref_no, sold.company_id, sold.customer_name, sold.supplier_name, sold.reference, sold.warranty_months, sold.warranty_until, sold.note],
+    ['Router', 'out', sale.refNo, 'goconnect', 'Vineyard', 'Scoop', 'INV-90', 24, '2028-11-30', 'Swap at the counter']);
+  const [here] = (await check('BK2')).body;
+  assert.deepEqual([here.status, here.ref_no], ['in', null]);
+  await ok('admin', 'POST', `/api/stock/items/${router}/count`, { serials: ['COUNTED'], more: true });
+  assert.deepEqual((await check('COUNTED')).body.map((x: any) => [x.supplier_name, x.warranty_months]), [[null, null]]);
+  assert.deepEqual((await check('NOPE')).body, []);
+  assert.equal((await check('BK1', 'thabo')).status, 403);
+});
