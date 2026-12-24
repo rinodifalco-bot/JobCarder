@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { token, type Me } from '../api';
+import { api, token, type Me } from '../api';
 import { dayhm, hm, STATUS_LABEL } from '../format';
 import { atLeast, Engine, type JobView, type Snapshot } from './engine';
 import { goodsText } from '../format';
 import { Delivery, deliveryLabel } from './Delivery';
 import { Job } from './Job';
+import { Find } from '../stock/Find';
 import type { Op } from './store';
 
 /** The app for technicians and drivers. Jobs and deliveries are in one list; drivers only get deliveries. Runs in the phone's browser; everything is saved on the phone before it is sent (docs/SYNC.md). */
@@ -36,6 +37,7 @@ export function Phone({ me, hash, onSignOut }: { me: Me; hash: string; onSignOut
       <SyncBar s={s} />
       <main className="ph">
         {section === 'updates' ? <Updates s={s} engine={engine} me={me} onSignOut={onSignOut} />
+          : section === 'find' && me.role === 'tech' ? <><a className="btn" href="#/jobs">Back to my jobs</a><h1>Find an item</h1><Find api={api} token={token.get()} /></>
           : job?.delivery ? <Delivery key={job.id} job={job} info={job.delivery} engine={engine} me={me} />
           : job ? <Job key={job.id} job={job} engine={engine} me={me} />
           : id && section === 'jobs' ? <Gone s={s} id={id} />
@@ -72,6 +74,7 @@ function JobList({ s, me }: { s: Snapshot; me: Me }) {
   return (
     <>
       <h1>Hi {me.name.split(' ')[0]}</h1>
+      {me.role === 'tech' && <a className="btn" href="#/find">Find an item: warranty and supplier</a>}
       {!open.length && <p className="mute">{s.lastOk ? `No open ${me.role === 'driver' ? 'deliveries' : 'jobs'}. New ones appear here by themselves.` : 'Waiting for your list from the office.'}</p>}
       {open.map((j) => <JobRow key={j.id} j={j} />)}
       {done.length > 0 && <h2>Done, waiting for a signature</h2>}

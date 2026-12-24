@@ -109,17 +109,24 @@ LAN Link and Go Connect share one storeroom. Each item taken out is marked for o
 3. **Count in**, shelf by shelf: scan an item, fill in how many, save. The maker's barcode is used where there is one. Items
    without one get a `JC` barcode to print on the label printer. Cable and small parts only need a label on the shelf. Items
    marked for serial numbers are scanned one by one.
-4. **Take out:** scan the items, then choose a job, a sale (customer and a quote or file number), a technician's vehicle or
+4. **Receive**, on a phone or at the storeroom computer (Stock menu): photograph the supplier's invoice, fill in the supplier,
+   number and date, then scan what came on it. Each item gets its warranty and special notes. What was filled in stays on the
+   phone until it is saved.
+5. **Take out:** scan the items, then choose a job, a sale (customer and a quote or file number), a technician's vehicle or
    office use. Items for a job go onto its job card and costing, so don't add them there again by hand.
-5. **Bring back:** scan the item or search. Items for a job come off the job card again.
-6. **Sales not invoiced** (Stock menu) lists sales until accounts fill in the Omnibooks invoice number or everything came
+6. **Bring back:** scan the item or search. Items for a job come off the job card again.
+7. **Sales not invoiced** (Stock menu) lists sales until accounts fill in the Omnibooks invoice number or everything came
    back. Amber after 3 days, red after 7.
-7. **Sales without a POD** (Stock menu) lists sales nobody has signed for. **Make delivery note** there sends it to a driver's or
+8. **Sales without a POD** (Stock menu) lists sales nobody has signed for. **Make delivery note** there sends it to a driver's or
    technician's phone, where the customer signs, or prints it for signing on paper (also when the customer fetches the goods).
    The signed note, with signature, name, time and photos, opens from the sale and can be printed or saved as PDF. When goods
    come back before anyone signed, they come off the note.
+9. **Find an item** (Stock menu, the storeroom computer, and the technicians' phones): scan a barcode or serial number to see its
+   supplier invoice, warranty, notes, and where it went. **Supplier invoices** lists everything received, and is where mistakes are
+   corrected. Invoice photos show what was paid, so only people with a stock or accounts permission see them.
 
-A hand scanner that types like a keyboard (USB or Bluetooth) works without setup. Taking more than the books show is allowed,
+A hand scanner that types like a keyboard (USB or Bluetooth) works without setup. A phone or tablet reads barcodes with its
+camera: live over HTTPS, or by taking a photo of the barcode on a test install without HTTPS. Taking more than the books show is allowed,
 and the item then shows under "Needs a count". Parts added by hand on a job card or at the bench do not change the stock.
 
 ## Build plan

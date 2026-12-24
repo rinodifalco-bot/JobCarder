@@ -20,6 +20,7 @@ import { Audit } from './pages/Audit';
 import { Costing } from './pages/Costing';
 import { Accounts } from './pages/Accounts';
 import { Bible } from './pages/Bible';
+import { seesInvoices } from './stock/Find';
 import { Stock } from './stock/Stock';
 import { Phone } from './phone/Phone';
 import { cachedMe } from './phone/me';
@@ -74,7 +75,7 @@ export function App() {
   type Link = [string, string];
   const groups: [string, (false | Link)[]][] = [
     ['Jobs', [['jobs', 'Job cards'], ['workshop', 'Workshop'], ['deliveries', 'Deliveries'], ['chase', 'Chase today'], ['bible', 'Workshop bible'], ['dashboard', 'Dashboard']]],
-    ['Stock', [['stock', 'Stock list'], ['stock/out', 'Take out'], ['stock/back', 'Bring back'], can('stock.manage') && ['stock/receive', 'Receive'], can('stock.manage') && ['stock/count', 'Count in'], ['stock/sales', 'Sales not invoiced'], ['stock/pod', 'Sales without a POD']]],
+    ['Stock', [['stock', 'Stock list'], ['stock/out', 'Take out'], ['stock/back', 'Bring back'], can('stock.manage') && ['stock/receive', 'Receive'], can('stock.manage') && ['stock/count', 'Count in'], ['stock/find', 'Find an item'], seesInvoices() && ['stock/invoices', 'Supplier invoices'], ['stock/sales', 'Sales not invoiced'], ['stock/pod', 'Sales without a POD']]],
     ['Contacts & parts', [['customers', 'Customers'], ['suppliers', 'Suppliers'], ['parts', 'Parts and job kits']]],
     ['Accounts & reports', [(can('costing.edit') || can('accounts.capture')) && ['accounts', 'Accounts'], can('reports.view') && ['reports', 'Reports']]],
     ['Admin', [['team', 'Team'], can('settings.manage') && ['settings', 'Settings'], can('audit.view') && ['audit', 'Audit log']]],

@@ -245,7 +245,7 @@ export const AttachmentMetaSchema = z.object({
   tag: z.enum(['Booked in', 'Before', 'During', 'After', 'Damage found', 'Picked up', 'Handed over']).optional(),
   takenAt: iso,
 });
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+export const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 /** Idempotent upload: the phone picks the attachment id, so a retried upload is stored once. */
 export async function saveAttachment(

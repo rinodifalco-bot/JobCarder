@@ -211,7 +211,7 @@ input[type=color] { padding: 4px; height: 44px; }
 .ws h4 { margin-top: 14px; }
 ul.deliveries li { border: 1px solid var(--line); }
 ul.deliveries p { margin: 4px 0; }
-@media (hover: hover) and (pointer: fine) { label.touchOnly { display: none; } }
+@media (hover: hover) and (pointer: fine) { .touchOnly { display: none; } }
 .board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 @media (min-width: 900px) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .board .col h2 { border-color: var(--line); font-size: 18px; }
@@ -418,9 +418,9 @@ section > .picks button { flex-basis: 40%; }
 .serials .chip button { min-height: 28px; padding: 0 4px 0 8px; border: 0; background: none; font-size: 18px; }
 .serials input { flex: 1 1 180px; width: auto; }
 .chosen { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px; background: var(--soft); border-radius: 10px; }
-.outs li { border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
-.outs li.amber { border-left-color: var(--amber); }
-.outs li.red { border-left-color: var(--red); }
+.outs > li { border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.outs > li.amber { border-left-color: var(--amber); }
+.outs > li.red { border-left-color: var(--red); }
 .outs p { margin: 4px 0; }
 .outs.wide, .stockBack, .countIn { max-width: 900px; }
 .backLine { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
@@ -432,6 +432,17 @@ input.countQty { max-width: 220px; font-size: 20px; }
 .newItem { margin-top: 12px; }
 .newItem h3 { margin-top: 0; }
 .stockDone { max-width: 640px; }
+.camScan { margin-top: 8px; }
+.camScan > button, .camScan > label.btn { width: 100%; min-height: 52px; justify-content: center; }
+.camView { position: relative; border-radius: 10px; overflow: hidden; background: #000; margin-bottom: 8px; }
+.camView video { display: block; width: 100%; height: 38vh; max-height: 360px; object-fit: cover; }
+.camLine { position: absolute; left: 6%; right: 6%; top: 50%; height: 3px; margin-top: -1px; background: #ff3b30; }
+.camView p { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 6px; text-align: center; color: #fff; background: rgba(0, 0, 0, .55); font-size: 14px; }
+.inMore { margin-top: 6px; }
+.origin { border-top: 1px solid var(--line); padding: 8px 0; }
+.origin p { margin: 4px 0; }
+.origin .photo img, .photos .photo img[alt="Supplier invoice"] { border: 1px solid var(--line); }
+dialog.invoiceView { max-height: 96vh; overflow: auto; }
 .label.stock { flex-direction: column; align-items: stretch; gap: 1mm; font-size: 2.6mm; line-height: 1.15; margin-bottom: 8px; }
 .label.stock b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 3mm; }
 .label.stock svg { flex: 1; min-height: 0; width: calc(100% - 4mm); margin: 0 2mm; }
